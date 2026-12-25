@@ -8,8 +8,11 @@ from .models import Payment
 
 @transaction.atomic
 def charge(data):
+    # HTTP とイベント購読の両方がここで模擬決済を行う。新規作成時だけ結果と通知を一緒に保存し、
+    # 呼び出し元には初回か再試行かを区別できるよう created も返す。
     scenario = data["scenario"]
-    if scenario not in ("success", "failure", "timeout"):
+    method = data.get("payment_method", "card")
+    if method not in ("card", "wallet") or scenario not in ("success", "failure", "timeout"):
         raise ValidationError()
     result = {"success": "PAID", "failure": "FAILED", "timeout": "TIMEOUT"}[scenario]
     # 注文IDを決済IDに使い、再試行では保存済みの結果を返す。
@@ -17,6 +20,7 @@ def charge(data):
         pk=data["id"],
         defaults={
             "amount": data["total"],
+            "payment_method": method,
             "scenario": scenario,
             "state": result,
         },
@@ -29,6 +33,7 @@ def charge(data):
 
 @transaction.atomic
 def void(pk):
+    # 取消対象がない場合や取消済みの場合も完了と答える。行をロックし、実際に状態を変えたときだけ通知する。
     row = Payment.objects.select_for_update().filter(pk=pk).first()
     if not row or row.state == "VOID":
         return "VOID"
@@ -40,6 +45,7 @@ def void(pk):
 
 @route("POST DELETE", "internal")
 def process(r):
+    # Order が直接進行する方式の入口。POST は決済結果の取得を兼ね、DELETE は在庫を返す前の決済取消を担当する。
     if r.method == "DELETE":
         return {"state": void(r.data["id"])}
     state, created = charge(r.data)
@@ -78,7 +84,7 @@ def db_rows(r, table):
         r,
         table,
         {
-            "core_payment": (Payment, "id state amount scenario", "id"),
+            "core_payment": (Payment, "id state amount payment_method scenario", "id"),
             "core_receipt": (Receipt, "id", "id"),
         },
     )

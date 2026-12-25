@@ -12,6 +12,8 @@ def client():
 
 
 def stock(order, action):
+    # 引当時も返却時も同じ注文 ID と明細を渡す。タイムアウト後に指示を再送しても、
+    # Inventory が既存の引当を識別できる。通常は gRPC、比較用の設定では HTTP で呼び出す。
     items = {p["id"]: p["quantity"] for p in order.items}
     if os.environ.get("INVENTORY_PROTOCOL") == "rest":
         return call(

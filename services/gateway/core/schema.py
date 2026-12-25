@@ -17,6 +17,8 @@ else:
 class Product:
     id: str
     name: str
+    brand: str
+    description: str
     price: int
     attributes: JSON
     category: str
@@ -28,6 +30,9 @@ class Product:
 class Order:
     id: str
     total: str
+    shipping_fee: int
+    shipping_method: str
+    payment_method: str
     state: str
     items: JSON
     shipping: JSON | None
@@ -54,6 +59,8 @@ def products(ids=None, batch=True):
     return [
         Product(
             **{k: r[k] for k in ("id", "name", "price", "category", "attributes")},
+            brand=r.get("brand", ""),
+            description=r.get("description", ""),
             available=available.get(r["id"], 0),
             available_quantity=available.get(r["id"], 0) if stocks is not None else None,
         )
@@ -84,6 +91,9 @@ def orders(request, pk=None):
             state=r["state"],
             items=r["items"],
             total=str(r["total"]),
+            shipping_fee=r.get("shipping_fee", 0),
+            shipping_method=r.get("shipping_method", "standard"),
+            payment_method=r.get("payment_method", "card"),
             shipping=by_id.get(r["id"]),
             shipping_unavailable=shipping is None,
         )

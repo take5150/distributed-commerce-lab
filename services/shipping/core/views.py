@@ -22,6 +22,8 @@ def active_shipments(r):
 
 @route("GET PATCH", "write")
 def detail(r, pk):
+    # GET では購入者本人か管理者かを確認し、他人の配送の有無を明かさない。
+    # PATCH は route で管理者に限定し、配送登録は注文確定イベントに任せる。
     from shared.http import identity
 
     actor = identity(r)
@@ -75,7 +77,17 @@ def db_rows(r, table):
     if table != store.table:
         raise Http404
     start = page_offset(r)
-    fields = ["id", "sk", "status", "version", "at", "owner", "body"]
+    fields = [
+        "id",
+        "sk",
+        "status",
+        "version",
+        "at",
+        "owner",
+        "shipping_method",
+        "tracking_number",
+        "body",
+    ]
     event_fields = {"event": str, "event_id": str, "version": int}
     columns = ["created", *fields[:-1], "event", "event_id", "event_version"]
     pages = (

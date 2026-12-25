@@ -49,3 +49,9 @@ footer{border-top:1px solid #dfe4eb;padding:25px 0}.box a:not(.btn){color:#00796
 .db-data p{padding:16px}.db-detail pre{overflow-wrap:anywhere;white-space:pre-wrap;background:#15293b;color:#def9ee;padding:16px;border-radius:8px;max-height:45vh;overflow:auto}
 @media(max-width:920px){.db-overview section{display:block}.db-overview h2{padding:10px 16px}.db-source{grid-template-columns:1fr 1fr}.db-source dl{grid-column:1/-1}}
 @media(max-width:720px){.db-layout,.db-source{grid-template-columns:minmax(0,1fr)}.db-layout aside{max-height:200px;overflow:auto}.db-panel{padding:12px}.db-tools{gap:6px}.db-tools button{padding:9px}}
+#product-new textarea{resize:vertical;min-width:0;width:100%;padding:12px 14px;border:1px solid #cdd6dd;border-radius:8px;font:inherit;color:inherit}
+.description{white-space:pre-line}.box,.copy{overflow-wrap:anywhere}
+#checkout label,#checkout select{min-width:0;max-width:100%}
+#checkout summary{cursor:pointer;color:#526173}#checkout details label{margin-top:12px}
+.receipt{margin:18px 0;padding:14px 18px;background:#f4f8f8;border-radius:8px;font-variant-numeric:tabular-nums}
+.receipt .line{padding:5px 0}.receipt .line:last-child{border-top:1px solid #cdd6dd;margin-top:6px;padding-top:12px}

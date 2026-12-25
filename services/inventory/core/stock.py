@@ -10,6 +10,8 @@ def change(action, order_id, items):
     )
     if row.items != items:
         raise ValueError("注文内容不一致")
+    # 取消要求と引当通知の先着順を引当行で判定する。既に引当済みなら決済に進み得るため、
+    # abort は残数を戻さず現在の状態を返し、Order に取消できないことを伝える。
     if action == "abort":
         if row.state != "NEW":
             return row.state
@@ -41,5 +43,6 @@ def change(action, order_id, items):
         row.state = "COMMITTED"
     elif row.state == "NEW":
         raise ValueError("未引当")
+    # 残数と引当状態を一緒に確定する。同じ指示の再送時は現在の状態から判断し、増減を繰り返さない。
     row.save()
     return row.state

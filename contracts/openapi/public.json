@@ -183,6 +183,28 @@
     }
   },
   "paths": {
+    "/order/options": {
+      "get": {
+        "summary": "配送方法別の送料と模擬決済方法",
+        "security": [{"jwt": []}],
+        "responses": {
+          "200": {
+            "description": "注文時に選択できる方法と送料（円）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "shipping_fees": {"type": "object", "additionalProperties": {"type": "integer"}},
+                    "payment_methods": {"type": "array", "items": {"type": "string"}}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/user/register": {
       "post": {
         "summary": "登録",

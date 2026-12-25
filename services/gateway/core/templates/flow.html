@@ -37,7 +37,7 @@
         <div class="flow-network">
           <svg class="flow-lines" viewBox="0 0 800 400" preserveAspectRatio="none" aria-hidden="true">
             <defs>
-              <marker id="flow-arrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+              <marker id="flow-arrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto-start-reverse">
                 <path d="M0 0L6 3L0 6Z" fill="currentColor"/>
               </marker>
             </defs>
@@ -49,16 +49,31 @@
           <div class="flow-broker" id="flow-sns"><b>SNS</b><code>commerce</code></div>
           <div class="flow-broker" id="flow-sqs"><b>SQS</b><div></div></div>
         </div>
-        <div class="flow-caption">サービスを選ぶと、その時点の保存内容を確認できます。</div>
+        <div id="flow-poll" hidden>
+          <b></b>
+          <span>受信待ち</span> → <span>受信</span> → <span>処理</span> → <span>削除</span> ↻
+        </div>
+        <div class="flow-caption" id="flow-current"></div>
       </div>
       <aside class="flow-info" aria-label="処理の詳細">
         <div id="flow-message"></div>
-        <h3>DBの変化</h3>
-        <div id="flow-diff"></div>
+        <div class="flow-changes"><h3>DBの変化</h3>
+          <div id="flow-diff"></div>
+        </div>
       </aside>
+      <section class="flow-execution" aria-label="関数の実行順">
+        <div class="line"><h3>関数の実行順</h3><small>関数を選ぶと実行直後の状態に移動します。</small></div>
+        <div id="flow-calls"></div>
+      </section>
     </div>
     <div class="flow-timeline" role="group" aria-label="処理の順番"></div>
   </section>
+  <details id="flow-worker">
+    <summary>常駐スレッドの起動と再受信</summary>
+    <p id="flow-start"></p>
+    <p>Gunicorn がワーカーを起動すると、shared.boot.post_worker_init() が core.runtime.start() を呼びます。shared.events.loop() は処理ごとに常駐スレッドを作ります。発行側と受信側は独立して動き、キューが空でも受信を繰り返します。</p>
+    <p>受信処理で例外が起きると、そのメッセージを削除しません。受信から8秒後に再受信でき、受信回数が上限の5回を超えると専用のデッドレターキュー（DLQ）に移ります。dead_letters() は約10秒ごとに DLQ の件数を調べます。</p>
+  </details>
   <details id="flow-json"><summary>メッセージの JSON 例・主要項目</summary><pre></pre></details>
   <details class="flow-help">
     <summary>DBの見方　Outbox・Receipt・配送履歴</summary>

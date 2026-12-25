@@ -33,7 +33,8 @@ def test_admin_shipment_list(client, settings):
     assert response.status_code == 200
     row = next(row for row in response.json() if row["id"] == pk)
     assert row["status"] == "REGISTERED"
-    assert set(row) == {"id", "status", "at"}
+    assert row["shipping_method"] == "standard"
+    assert set(row) == {"id", "status", "at", "shipping_method"}
     assert client.get("/shipments", headers=auth(True)).json() == []
     save(pk, "SHIPPED", "customer")
     save(pk, "DELIVERED", "customer")
@@ -76,6 +77,8 @@ def test_db_rows_shows_pending_event_metadata(client, monkeypatch):
         "version": None,
         "at": None,
         "owner": None,
+        "shipping_method": None,
+        "tracking_number": None,
         "event": "ShippingRegistered",
         "event_id": "message",
         "event_version": 1,

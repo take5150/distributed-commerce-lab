@@ -6,12 +6,15 @@ from django.contrib.auth import authenticate
 from django.db import IntegrityError
 from django.shortcuts import get_object_or_404
 from django.urls import path
+from rest_framework import serializers
 from shared.http import route, ValidationError
 from .models import Address
 
 
 @route("POST", "public")
 def account(r, action):
+    # 登録時は Django の create_user にパスワードのハッシュ化を任せる。
+    # 登録直後もログインと同じ認証を通し、保存されたユーザーの ID と権限で JWT を発行する。
     name = r.data["username"].strip()
     password = r.data["password"]
     if action == "register":
@@ -44,25 +47,34 @@ def me(r):
     return {"username": user.username, "email": user.email}
 
 
+class DeliveryAddress(serializers.ModelSerializer):
+    postal_code = serializers.RegexField(
+        r"^[0-9]{3}-?[0-9]{4}$",
+        allow_blank=True,
+        required=False,
+        error_messages={"invalid": "郵便番号は123-4567の形式で入力してください"},
+    )
+
+    class Meta:
+        model = Address
+        fields = ("id", "address", "recipient", "postal_code")
+
+
 @route("GET POST PATCH DELETE")
 def addresses(r, pk=None):
     rows = Address.objects.filter(owner_id=r.actor["sub"])
+    row = get_object_or_404(rows, id=pk) if pk else None
     if r.method == "GET":
-        return (
-            list(rows.values("id", "address"))
-            if not pk
-            else {"address": get_object_or_404(rows, id=pk).address}
-        )
-    if r.method == "DELETE" and pk:
-        get_object_or_404(rows, id=pk).delete()
+        return DeliveryAddress(row or rows.order_by("-id"), many=row is None).data
+    if r.method == "DELETE":
+        if not row:
+            raise ValidationError()
+        row.delete()
         return {}
-    text = r.data["address"].strip()
-    if not 1 <= len(text) <= 300:
-        raise ValidationError("住所は1〜300文字です")
-    row = get_object_or_404(rows, id=pk) if pk else Address(owner_id=r.actor["sub"])
-    row.address = text
-    row.save()
-    return {"id": row.id, "address": text}
+    form = DeliveryAddress(row, data=r.data, partial=row is not None and r.method == "PATCH")
+    form.is_valid(raise_exception=True)
+    form.save(owner_id=r.actor["sub"])
+    return form.data
 
 
 @route("GET", "internal")

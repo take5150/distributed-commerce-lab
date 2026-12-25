@@ -42,3 +42,12 @@ def test_order_progress_tracks_the_oldest_update_in_each_automated_state():
     assert ages["choreography", "CONFIRMED"] == pytest.approx(35, abs=1)
     assert ages["orchestration", "CREATED"] == 0
     assert not {"COMPLETED", "SHIPPING", "CANCELLED"} & {state for _, state in ages}
+
+
+def test_checkout_options():
+    from .views import Checkout
+
+    old = Checkout(data={"address": "東京"})
+    assert old.is_valid() and old.validated_data["shipping_method"] == "standard"
+    for field in ("postal_code", "shipping_method", "payment_method"):
+        assert not Checkout(data={"address": "東京", field: "invalid"}).is_valid()

@@ -4,7 +4,7 @@ SNSトピック commerce、SQS標準キュー、RawMessageDelivery を使用す�
 
 |発行元|イベント|購読キューと処理|
 |---|---|---|
-|Product|ProductUpdated|search が商品を投影。id、version、name、category、price、attributes、任意のimage/deleted|
+|Product|ProductUpdated|search が商品を投影。id、version、name、category、price、attributes、任意のbrand/description/image/deleted|
 |Order|OrderCreated|inventory がコレオグラフィのとき引当|
 |Inventory|StockHeld|payment が模擬決済|
 |Inventory|StockRejected、StockReleased、StockCommitted|order が取消または確定|
@@ -13,7 +13,7 @@ SNSトピック commerce、SQS標準キュー、RawMessageDelivery を使用す�
 |Shipping|ShippingRegistered、ShippingStarted|order が配送登録済み・発送済みに更新|
 |Order・Payment・Shipping|OrderCancelled、PaymentCancelled、ShippingDelivered|通知・拡張用。現行の自動処理に購読者なし|
 
-注文関連は data に id、owner、mode、scenario、total、items を格納。itemsは商品IDと数量の対応。PaymentCancelledはidのみ。配送関連は id、status、at、version。住所とJWTはメッセージに載せない。traceにはW3C traceparentを伝播する。
+注文関連は data に id、owner、mode、scenario、total、items を格納。itemsは商品IDと数量の対応。PaymentCancelledはidのみ。配送関連は id、status、at、version。v1 の追加可能な項目として注文関連に payment_method、shipping_method を含め、従来のイベントでは card、standard を使う。宛名・郵便番号・住所とJWTはメッセージに載せない。traceにはW3C traceparentを伝播する。
 
 ```json
 {"version":1,"event":"OrderCreated","event_id":"evt-1","data":{"id":"order-1","owner":"7","mode":"choreography","scenario":"success","total":2000,"items":{"sku-1":2}},"trace":{}}

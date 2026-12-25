@@ -12,6 +12,8 @@ def ping():
 
 class Product(serializers.Serializer):
     name = serializers.CharField(max_length=150)
+    brand = serializers.CharField(max_length=80, allow_blank=True, default="")
+    description = serializers.CharField(max_length=1000, allow_blank=True, default="")
     category = serializers.CharField(max_length=80)
     price = serializers.IntegerField(min_value=1, max_value=100000000)
     attributes = serializers.DictField(child=serializers.CharField(max_length=200), default=dict)
@@ -24,6 +26,7 @@ class Product(serializers.Serializer):
 
 @route("GET POST", "write")
 def products(r):
+    # 注文時は ids で指定した複数商品の原本を一度に返す。明細ごとの HTTP 往復を避ける。
     if r.method == "GET":
         return repo.find(*(r.GET.get(k, "") for k in ("q", "category", "ids")))
     form = Product(data=r.data)
@@ -33,6 +36,8 @@ def products(r):
 
 @route("GET PATCH DELETE", "write")
 def detail(r, pk):
+    # 価格だけの変更も受け付けるため、PATCH は渡された項目だけを検証する。
+    # 削除も版を持つ更新として保存し、検索側に削除を伝えられるようにする。
     if r.method == "GET":
         return repo.get(pk)
     if r.method == "DELETE":
@@ -103,7 +108,7 @@ def db_rows(r, table):
         )
     if table == "products":
         collection = repo.items
-        columns = "_id id name category price version deleted pending attributes image".split()
+        columns = "_id id name brand category price description version deleted pending attributes image".split()
     elif table == "categories":
         collection = repo.categories
         columns = ["_id", "id", "name"]

@@ -38,11 +38,13 @@ def outbox_page(request):
 
 
 def emit(name, data):
-    # 発行元のDBに保存し、送信はコミット後に別ワーカーが行う。
+    # 業務更新と同じトランザクションで送信予定を残す。ロールバックした変更を外部に通知せず、
+    # コミット直後に停止しても、再起動後に常駐スレッドの flush が未送信行を回収できる。
     Outbox.objects.create(body=event(name, data))
 
 
 def flush():
+    # 古い未送信行から最大50件を読み、1件の発行失敗で後続の通知まで止めないようにする。
     for row in Outbox.objects.filter(sent=None).order_by("id")[:50]:
         try:
             publish(row.body)
@@ -50,16 +52,20 @@ def flush():
             messages.labels("retry").inc()
             logging.exception("outbox %s", row.pk)
             continue
+        # SNS 受付後に印を付ける。この間に停止すると同じ本文を再送するため、受信側も重複に備える。
         row.sent = timezone.now()
         row.save(update_fields=["sent"])
 
 
 def run(handler):
+    # 注文・在庫・決済で共通の起動処理。未送信行の発行と、受信したイベントの処理を独立して進める。
     @transaction.atomic
     def once(body):
         # 受信記録とハンドラーの更新は一緒に確定する。途中で失敗すれば再受信時にやり直せる。
         _, created = Receipt.objects.get_or_create(id=body["event_id"])
         if not created:
+            # 前回のコミット後に SQS の削除だけが失敗した場合もここに来る。
+            # 業務処理を重ねず正常終了し、consume に今回のメッセージを削除させる。
             messages.labels("duplicate").inc()
             return
         handler(body["event"], body["data"])

@@ -21,9 +21,13 @@ def init():
 
 
 def find(q="", category="", ids=""):
+    # 論理削除済みの商品を除外する。注文側は返された ID と要求した ID を比較して取得できなかった商品を検出できる。
     query: dict[str, Any] = {"deleted": {"$ne": True}}
     if q:
-        query["name"] = {"$regex": re.escape(q), "$options": "i"}
+        query["$or"] = [
+            {field: {"$regex": re.escape(q), "$options": "i"}}
+            for field in ("name", "brand", "description")
+        ]
     if category:
         query["category"] = category
     if ids:
@@ -32,6 +36,7 @@ def find(q="", category="", ids=""):
 
 
 def get(pk):
+    # 削除済みの原本も検索反映用に残るため、取得時に存在しない商品と同じ扱いにする。
     doc = items.find_one({"id": pk}, {"_id": 0, "pending": 0, "trace": 0})
     if not doc or doc.get("deleted"):
         raise NotFound()
@@ -39,6 +44,7 @@ def get(pk):
 
 
 def save(data, pk=None):
+    # 更新時は先に公開中の商品か確認する。新規登録だけ upsert を許し、存在しない ID への更新で商品を作らない。
     if pk:
         get(pk)
     if "category" in data:

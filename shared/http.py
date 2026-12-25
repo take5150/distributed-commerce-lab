@@ -29,6 +29,7 @@ class Unavailable(APIException):
 
 
 def identity(request):
+    # 利用者 ID と有効期限を必須にする。検証を通った sub を各サービスが所有者の絞り込みに使う。
     token = request.headers.get("Authorization", "")
     if not token.startswith("Bearer "):
         raise PermissionDenied("ログインしてください")
@@ -44,6 +45,8 @@ def identity(request):
 
 
 def route(methods, access="user"):
+    # 各 API の入口で呼び出し元を確認する。内部通信にはサービスキーを使い、
+    # 利用者向けの処理には JWT の検証結果を渡す。write は GET を公開し、更新を管理者に限る。
     def decorate(fn):
         @api_view(methods.split())
         @wraps(fn)
@@ -68,6 +71,8 @@ def route(methods, access="user"):
 
 
 def call(service, url, method="GET", data=None, token=None, timeout=3):
+    # 呼び出し先の障害や応答待ちの失敗を、入力の不備と区別して呼び出し元に伝える。
+    # タイムアウト時には相手の更新が済んでいる可能性があるため、ここで一律に再送しない。
     headers = {"X-Service-Key": KEY}
     if token:
         headers["Authorization"] = token

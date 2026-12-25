@@ -36,10 +36,13 @@ def aws(service):
 
 
 def event(name, data):
+    # 発行前にイベントの識別子とトレース情報を本文に含める。保存済みの本文を再送するときも同じ ID を使える。
     return dict(event=name, data=data, event_id=new_id(), version=1, trace=carrier())
 
 
 def publish(body):
+    # SNS は本文の中身ではなく、購読設定と照合するための event 属性で配信先を選ぶ。
+    # 発行成功は SNS が受け付けた段階を示す。購読先の処理完了は待たない。
     schema.validate(body)
     with span("publish " + body["event"], body["trace"]):
         aws("sns").publish(
@@ -51,7 +54,10 @@ def publish(body):
 
 
 def loop(fn, delay=0.4):
+    # 処理ごとに専用スレッドを作る。例えば SQS の応答待ち中も、別のスレッドで発行できる。
+    # 同じスレッドでは前の処理が終わってから delay 秒待つため、処理時間が長くても重ならない。
     def run():
+        # 常駐スレッドには HTTP リクエストの開始・終了がないため、周回ごとに古い DB 接続を整理する。
         while True:
             close_old_connections()
             try:
@@ -69,20 +75,26 @@ def loop(fn, delay=0.4):
 
 @cache
 def queue(name):
+    # LocalStack が返した URL のキュー識別部分を使い、コンテナから到達できる接続先にそろえる。
     path = urlparse(aws("sqs").get_queue_url(QueueName=name)["QueueUrl"]).path
     return os.environ["BUS_URL"] + path
 
 
 def subscribe(handler):
+    # サービス名と同名のキューを読む。起動時に渡された handler が、受信したイベントの処理を決める。
     service = settings.SERVICE
     sqs = aws("sqs")
 
     def consume():
+        # 受信側から SQS に問い合わせ、空なら最大1秒待つ。返った最大10件は1件ずつ処理する。
+        # 空のときもこの関数は終了し、外側の loop が50ミリ秒待って再び呼び出す。
         url = queue(service)
         for row in sqs.receive_message(QueueUrl=url, MaxNumberOfMessages=10, WaitTimeSeconds=1).get(
             "Messages", []
         ):
             try:
+                # SNS の RawMessageDelivery が有効なので、本文を直接復元できる。
+                # 業務処理に渡す前に形式を検証し、不正な1件が同じバッチの後続処理を妨げないようにする。
                 body = json.loads(row["Body"])
                 schema.validate(body)
                 with span("consume " + body["event"], body["trace"]):
@@ -91,10 +103,13 @@ def subscribe(handler):
                 sqs.delete_message(QueueUrl=url, ReceiptHandle=row["ReceiptHandle"])
                 messages.labels("processed").inc()
             except Exception:
+                # ここでは削除も再投入もしない。受信から8秒後に再び見えるようになり、
+                # 受信回数の上限を超えたメッセージは SQS が DLQ に移す（ready.sh の設定）。
                 log.exception("message %s", row["MessageId"])
                 messages.labels("retry").inc()
 
     def dead_letters():
+        # 処理できなかった件数を監視する。属性の取得だけなら DLQ のメッセージは調査用に残る。
         n = sqs.get_queue_attributes(
             QueueUrl=queue(service + "-dlq"), AttributeNames=["ApproximateNumberOfMessages"]
         )

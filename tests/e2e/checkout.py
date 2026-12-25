@@ -35,10 +35,20 @@ def wait_for(fn, limit=35):
 
 def checkout(mode, scenario):
     name = "case" + uuid.uuid4().hex[:12]
+    express = mode == "choreography"
+    fee = 600 if express else 0
+    options = {"shipping_method": "express", "payment_method": "wallet"} if express else {}
     pk = api(
         "product/products",
         "POST",
-        dict(name=name, category="実験", price=300, attributes={"color": "black"}),
+        dict(
+            name=name,
+            brand="Lab",
+            description="検証用商品",
+            category="実験",
+            price=300,
+            attributes={"color": "black"},
+        ),
     )["id"]
     api("inventory/stock", "POST", dict(id=pk, quantity=2))
 
@@ -46,11 +56,19 @@ def checkout(mode, scenario):
         return api(
             "order/orders",
             "POST",
-            dict(items={pk: 2}, address="検証用住所", mode=mode, scenario=scenario),
+            dict(
+                items={pk: 2},
+                address="検証用住所",
+                mode=mode,
+                scenario=scenario,
+                expected_total=600 + fee,
+                **options,
+            ),
             **{"Idempotency-Key": name},
         )
 
     row = place()
+    assert row["shipping_fee"] == fee and row["items"][0]["brand"] == "Lab"
     assert place()["id"] == row["id"]
     path = "order/orders/" + row["id"]
     if os.getenv("FULL"):
@@ -59,14 +77,16 @@ def checkout(mode, scenario):
     success = scenario == "success"
     expected = ("COMPLETED", "SHIPPING") if os.getenv("FULL") else ("CONFIRMED", "COMPLETED")
     wait_for(lambda: api(path)["state"] in (expected if success else ("CANCELLED",)))
-    assert api(path)["total"] == 600 and api(path)["items"][0]["price"] == 300
+    assert api(path)["total"] == 600 + fee and api(path)["items"][0]["price"] == 300
     assert api("inventory/stock?ids=" + pk)[0]["available"] == (0 if success else 2)
     if success and os.getenv("FULL"):
         shipment = "shipping/shipments/" + row["id"]
         assert api(shipment)["status"] == "REGISTERED"
+        assert api(shipment)["shipping_method"] == row["shipping_method"]
         for status in ["SHIPPED", "DELIVERED"]:
             api(shipment, "PATCH", dict(status=status))
-        assert len(api(shipment)["history"]) == 3
+        detail = api(shipment)
+        assert len(detail["history"]) == 3 and detail["tracking_number"].startswith("LAB-")
         result = requests.post(
             base + "/graphql",
             headers=headers,

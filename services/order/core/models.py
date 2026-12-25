@@ -3,6 +3,11 @@ import uuid
 
 
 class Order(models.Model):
+    recipient = models.CharField(max_length=80, blank=True, default="")
+    postal_code = models.CharField(max_length=8, blank=True, default="")
+    shipping_method = models.CharField(max_length=16, default="standard")
+    shipping_fee = models.PositiveIntegerField(default=0)
+    payment_method = models.CharField(max_length=16, default="card")
     id = models.UUIDField(primary_key=True, default=uuid.uuid4)
     owner = models.CharField(max_length=64)
     key = models.CharField(max_length=100)

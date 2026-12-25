@@ -18,6 +18,7 @@ def decode(data):
 
 
 def get(pk):
+    # 履歴の全件取得を避け、現在値の META だけを強い整合性で読む。更新直後の再送も最新状態で判断できる。
     record = (
         aws("dynamodb")
         .get_item(TableName=table, Key=encode({"id": pk, "sk": "META"}), ConsistentRead=True)
@@ -28,7 +29,9 @@ def get(pk):
     return None
 
 
-def save(pk, status, owner):
+def save(pk, status, owner, shipping_method="standard"):
+    # 配送の初回登録と管理者による更新を同じ経路で処理する。注文ごとに版を進め、
+    # 同じ版の現在値・履歴・通知を対応付ける。条件付き書き込みで読み取り後の競合も検出する。
     old = get(pk)
     # 登録通知の再送で発送済みの配送を巻き戻さない。同じ状態の再指定も既存の行を返す。
     if old and status in ("REGISTERED", old["status"]):
@@ -40,7 +43,16 @@ def save(pk, status, owner):
     version = int(old["version"]) + 1 if old else 1
     now = datetime.now(timezone.utc).isoformat()
     entry = {"id": pk, "status": status, "version": version, "at": now}
-    current = {**entry, "sk": "META", "owner": owner}
+    current = {
+        **entry,
+        "sk": "META",
+        "owner": owner,
+        "shipping_method": old.get("shipping_method", "standard") if old else shipping_method,
+    }
+    if status == "SHIPPED":
+        current["tracking_number"] = "LAB-" + pk.replace("-", "").upper()
+    elif old and "tracking_number" in old:
+        current["tracking_number"] = old["tracking_number"]
     history_entry = {**entry, "sk": f"H#{version:04}"}
     # 現在値の版を条件にして、同じ配送への並行更新を検出する。
     condition: dict[str, Any] = {"ConditionExpression": "attribute_not_exists(id)"}
@@ -72,6 +84,8 @@ def save(pk, status, owner):
 
 
 def flush():
+    # 注文 ID をまたいで未送信の OUT# を探す。絞り込み後のページが空でも次のページに通知が残る場合があるため、
+    # LastEvaluatedKey の有無で走査の終了を決める。
     client = aws("dynamodb")
     args = dict(
         TableName=table,
@@ -108,7 +122,7 @@ def active() -> list[dict[str, str]]:
         TableName=table,
         ConsistentRead=True,
         FilterExpression="sk = :meta AND #status IN (:registered, :shipped)",
-        ProjectionExpression="id, #status, #at",
+        ProjectionExpression="id, #status, #at, shipping_method, tracking_number",
         ExpressionAttributeNames={"#status": "status", "#at": "at"},
         ExpressionAttributeValues=encode(
             {":meta": "META", ":registered": "REGISTERED", ":shipped": "SHIPPED"}

@@ -66,7 +66,7 @@ function showFlow() {
   const timeline = $('.flow-timeline'), route = $('#flow-route'), packet = $('#flow-packet')
   const store = $('#flow-store')
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
-  let steps, index, frame, lastTime, paths, elapsed, phase, currentDB
+  let steps, index, frame, lastTime, paths, elapsed, currentDB, calls, cursor, completed
   const services = Object.keys(flowServices)
   // イベント一覧とキューは、全イベントを発行する Choreography の例から集める。
   const events = new Map()
@@ -116,7 +116,6 @@ function showFlow() {
 
   function snapshot(stage) {
     const step = steps[index]
-    phase = stage
     // 発行元の送信記録と購読側の保存、または同期呼出先の保存と応答後の保存を区別する。
     const first = step.protocol==='SNS' ? step.from : step.to
     const changes = stage==='done' ? step.changes : stage==='before' ? []
@@ -131,11 +130,51 @@ function showFlow() {
     })
     $('#flow-diff').innerHTML = flowFields(changes,true) ||
       (stage==='done' ? 'この処理での書き込みはありません。' : '処理中…')
-    if (stage==='partial') {
-      const status = step.protocol==='SNS' ? '購読先へ配送中…' : '↩ '+step.body.response.state+' を応答中…'
-      $('#flow-diff').insertAdjacentHTML('beforeend',`<p>${status}</p>`)
+  }
+
+  // 自動再生では呼び出し中は直前の状態を保ち、手動選択では選んだ関数の終了時点を示す。
+  const list = $('#flow-calls')
+  function selectCall(i, finished, overview=false) {
+    completed = finished
+    cursor = i
+    const call = calls[i]
+    list.querySelector('[aria-current]')?.removeAttribute('aria-current')
+    const row = list.children[i]
+    if (!overview) row.setAttribute('aria-current','step')
+    // 一覧内だけをスクロールし、図と再生ボタンは動かさない。
+    if (overview) list.scrollTop = 0
+    else if (row.offsetTop < list.scrollTop || row.offsetTop+row.offsetHeight > list.scrollTop+list.clientHeight) {
+      list.scrollTop = row.offsetTop-(list.clientHeight-row.offsetHeight)/2
     }
+    const step = steps[index]
+    const poll = $('#flow-poll')
+    poll.hidden = step.protocol!=='SNS' || !step.to
+    if (!poll.hidden) {
+      poll.querySelector('b').textContent = step.to+' 常駐スレッド'
+      const status = overview || i<3 ? 0 : i===3 ? 1 : i<calls.length-1 ? 2 : 3
+      poll.querySelectorAll('span').forEach((node,n)=>node.classList.toggle('current',status===n))
+    }
+    $('#flow-current').textContent = overview ? '処理完了　｜　サービスを選ぶと保存内容を確認できます。'
+      : (finished?'完了':'実行中')+'　'+call.service+' ｜ '+call.fn
+    paths.forEach((path,n)=>{
+      const active = !overview && n+1===Math.abs(call.wire)
+      path.classList.toggle('current',overview || active)
+      path.removeAttribute('marker-start')
+      path.removeAttribute('marker-end')
+      path.setAttribute(active && call.wire<0?'marker-start':'marker-end','url(#flow-arrow)')
+    })
+    snapshot(finished ? call.stage : calls[i-1]?.stage || 'before')
     packet.setAttribute('visibility','hidden')
+  }
+  list.onclick = e => {
+    const button = e.target.closest('button')
+    if (!button) return
+    pause()
+    const i = [...list.children].indexOf(button)
+    elapsed = i===calls.length-1 ? 0 : (i+1)/calls.length
+    selectCall(i,true)
+    progress()
+    play.textContent = elapsed ? '▶ 再開' : next.disabled ? '↻ 最初から' : '▶ 連続再生'
   }
 
   function draw() {
@@ -162,24 +201,36 @@ function showFlow() {
     const current = timeline.children[index]
     current.setAttribute('aria-current','step')
     timeline.scrollLeft = current.offsetLeft - (timeline.clientWidth-current.offsetWidth)/2
-    snapshot(frame ? 'before' : 'done')
+    calls = flowCalls(step)
+    list.innerHTML = calls.map(({service,fn,detail},i)=>`<button><span class="flow-number">${i+1}</span><b>${esc(service)}</b><code>${esc(fn)}</code><span>${esc(detail)}</span></button>`).join('')
+    $('#flow-worker').hidden = !queue
+    if (queue) {
+      const handler = {shipping:'runtime.handle',search:'index.project'}[queue]
+      $('#flow-start').textContent = step.to+'　runtime.start() → '+
+        (handler ? 'subscribe('+handler+')' : 'shared.outbox.run(handle) → subscribe(once)')+
+        ' → loop(consume, 0.05) ↻ SQS / '+queue
+    }
+    selectCall(frame ? 0 : calls.length-1,!frame,!frame)
     progress()
   }
 
   function progress() {
-    $('.flow-progress div').style.width = 100*(index+(elapsed || (phase==='done' ? 1 : 0)))/steps.length+'%'
+    $('.flow-progress div').style.width = 100*(index+(elapsed || (!frame ? 1 : 0)))/steps.length+'%'
   }
   function tick(now) {
     elapsed = Math.min(1,elapsed+Math.max(0,now-lastTime)*Number(speed.value)/6000)
     lastTime = now
     progress()
-    const reply = steps[index].body.response
-    const position = elapsed/0.48 * (reply ? 2 : paths.length)
-    if (phase!=='done' && elapsed>=0.48) snapshot('done')
-    if (phase==='before' && position>=1) snapshot('partial')
-    if (phase!=='done' && paths.length && !reduced.matches) {
-      const path = paths[reply ? 0 : Math.floor(position)]
-      const distance = reply && position>=1 ? 2-position : position%1
+    const position = elapsed*calls.length
+    const i = Math.min(Math.floor(position),calls.length-1)
+    if (cursor!==i) selectCall(i,false)
+    const wire = calls[i].wire
+    const fraction = position-i
+    if (fraction>=0.65) {
+      if (!completed) selectCall(i,true)
+    } else if (wire && !reduced.matches) {
+      const path = paths[Math.abs(wire)-1]
+      const distance = wire<0 ? 1-fraction/0.65 : fraction/0.65
       const point = path.getPointAtLength(path.getTotalLength()*distance)
       packet.setAttribute('cx',point.x)
       packet.setAttribute('cy',point.y)

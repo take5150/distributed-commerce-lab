@@ -15,7 +15,7 @@ allowed = {
     "user": "login register addresses me",
     "cart": "cart",
     "product": "products categories images",
-    "order": "orders",
+    "order": "orders options",
     "inventory": "stock",
     "shipping": "shipments",
     "payment": "payments",
@@ -50,6 +50,7 @@ def proxy(r, service, url):
     }
 
     def fetch(timeout):
+        # 通常の転送と、残り時間に合わせて待ち時間を短くする在庫・配送の参照で同じ転送処理を使う。
         # 元のメソッド、クエリ文字列、本文を引き継いで別の HTTP リクエストを送る。
         # 本文と Content-Type を維持するので、同じ経路で JSON と画像アップロードを扱える。
         return requests.request(
@@ -64,6 +65,7 @@ def proxy(r, service, url):
 
     try:
         if r.method == "GET" and service in ("inventory", "shipping") and url != "shipments/manage":
+            # 補助情報の参照が遅いときは待ち時間を制限する。失敗を在庫ゼロや配送なしと混同しない。
             res = optional_read(service, lambda deadline: fetch(remaining_time(deadline)))
             if res is None:
                 raise Unavailable()

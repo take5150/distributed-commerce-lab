@@ -16,7 +16,8 @@ EVENT_BY_RESERVATION_STATE = {
 
 
 def handle(name, data):
-    # Orchestration の在庫更新は Order からの gRPC で行う。
+    # Orchestration では Order が直接指示するため、同じ通知でも受信記録の保存だけで終える。
+    # Choreography では通知名を在庫操作に変換し、実際の引当結果を次のサービスに伝える。
     if data.get("mode") != "choreography":
         return
     reservation_state = change(ACTION_BY_EVENT[name], data["id"], data["items"])

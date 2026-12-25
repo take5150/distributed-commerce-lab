@@ -106,3 +106,69 @@
 #flow-events button:hover{filter:none;background:#f8f6ff;border-color:#6946bf}
 #flow-events code{font-size:14px}
 #flow-events span{font-size:12px;color:#475d72;font-weight:500}
+#flow-current{color:var(--accent);font-weight:650;overflow-wrap:anywhere}
+#flow-route path:not(.current){opacity:.32}
+.flow-execution{grid-column:1/-1;border-top:1px solid #dbe5eb;padding:14px 16px;min-width:0}
+.flow-execution h3{font-size:16px;margin:0}
+.flow-execution small{color:#506374}
+#flow-calls{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:8px;margin-top:10px}
+#flow-calls button{display:grid;align-content:start;justify-content:stretch;text-align:left;background:#f6f9fb;border:1px solid #dbe5eb;padding:11px 13px;gap:6px;font-size:13px;color:#435769;font-weight:500;line-height:1.5;overflow-wrap:anywhere}
+#flow-calls code{white-space:normal;color:#162639;font-weight:650;min-width:0}
+#flow-calls b{color:var(--accent)}
+#flow-calls button:hover,#flow-calls [aria-current]{border-color:var(--accent);background:var(--tint);filter:none}
+#flow-calls [aria-current]{box-shadow:inset 3px 0 var(--accent)}
+#flow #flow-worker{margin-top:10px;font-size:13px;overflow-wrap:anywhere}
+#flow-start{color:#6946bf;font-family:monospace}
+#flow-worker p{padding:0 18px 12px;line-height:1.7}
+#flow-poll{text-align:center;font-size:13px;color:#554285;margin-bottom:10px;line-height:2}
+#flow-poll b{margin-right:10px}
+#flow-poll span{padding:3px 5px;border-radius:5px;background:white}
+#flow-poll .current{background:var(--accent);color:white}
+@media(max-width:640px){#flow-poll b{display:block}}
+#flow-calls button{position:relative;padding-left:46px}
+.flow-number{position:absolute;top:11px;left:11px;display:grid;place-items:center;width:25px;height:25px;border-radius:50%;font-weight:700;color:var(--accent);background:var(--tint)}
+[aria-current] .flow-number{color:white;background:var(--accent)}
+
+/* 全体図を開いたときだけ、ヘッダーと作業領域を同じ幅に広げる。 */
+@media(min-width:1180px){
+  body:has(#flow:not([hidden])) .wrap{width:min(1960px,95%)}
+  #flow{padding-top:18px}
+  .flow-heading{margin-bottom:4px}
+  .flow-heading h1{font-size:30px}
+  .flow-heading .eyebrow{margin:0}
+  .flow-player{margin-top:14px}
+  .flow-toolbar{padding:12px 20px}
+  .flow-scene{
+    grid-template-columns:minmax(0,1.5fr) minmax(425px,1fr);
+    grid-template-areas:"board calls" "info calls";
+    grid-template-rows:auto 1fr;
+  }
+  .flow-board{grid-area:board;padding:14px 16px}
+  .flow-network{height:clamp(340px,40vh,520px);margin:12px 0}
+  .flow-service{gap:5px}
+  .flow-service b{font-size:clamp(16px,1.07vw,21px)}
+  .flow-service small,.flow-broker code,.flow-key,.flow-caption{font-size:clamp(12px,.78vw,15px)}
+  .flow-service span,.flow-broker b,#flow-poll{font-size:clamp(13px,.86vw,16px)}
+  .flow-info{grid-area:info;border:0;border-top:1px solid #dbe5eb;display:grid;grid-template-columns:1fr 1fr;padding:16px 20px;gap:20px;font-size:clamp(14px,.84vw,16px)}
+  .flow-info h3{border:0;margin:0;padding:0}
+  .flow-changes{border-left:1px solid #dbe5eb;padding-left:20px}
+  #flow-message code{margin:6px 0}
+  #flow-message div,#flow-message code,#flow-diff,#flow-diff code{font-size:clamp(13px,.8vw,15px)}
+  .flow-execution{grid-area:calls;contain:size;display:flex;flex-direction:column;border-top:0;border-left:1px solid #dbe5eb;padding:0}
+  .flow-execution .line{padding:14px 18px;gap:4px 12px;border-bottom:1px solid #dbe5eb}
+  .flow-execution h3{font-size:18px}
+  .flow-execution small{font-family:inherit;font-size:14px}
+  #flow-calls{position:relative;flex:1;height:0;min-height:0;display:flex;flex-direction:column;overflow-y:auto;scrollbar-color:#a8bfca transparent;gap:0;margin:0}
+  #flow-calls button{flex:none;line-height:1.42;gap:2px;padding:9px 16px 9px 58px;border:0;border-bottom:1px solid #dbe5eb;border-radius:0;background:white;font-size:clamp(14px,.82vw,16px)}
+  #flow-calls button:hover,#flow-calls [aria-current]{background:var(--tint)}
+  #flow-calls code{font-size:1.03em}
+  .flow-number{left:16px;top:13px;width:30px;height:30px}
+  .flow-timeline button{font-size:14px}
+  .flow-timeline code{font-size:13px}
+}
+@media(min-width:1180px) and (max-height:850px){
+  .flow-network{height:320px;margin:8px 0}
+  .flow-board{padding:10px}
+  .flow-info{padding:12px 14px}
+  #flow-calls button{padding-block:8px}
+}

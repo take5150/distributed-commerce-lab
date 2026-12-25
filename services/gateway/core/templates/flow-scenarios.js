@@ -72,7 +72,7 @@ function flowScenario(kind, mode) {
     http('Gateway','Inventory','GET /stock?ids=book-1','在庫を照会',
       '商品詳細で残数を確認します。この時点ではまだ引き当てません。', {id:product.id,available:10})
     http('Gateway','Cart','POST /cart','カートに追加',
-      'Redis の利用者別ハッシュに数量だけを入れ、キーの有効期限を更新します。価格は注文時に確定します。',
+      'Redis の利用者別ハッシュに数量を入れ、追加時の価格があれば比較用に保存し、キーの有効期限を更新します。価格は注文時に確定します。',
       {id:product.id,quantity:1}, {'Cart.cart:7.book-1':1})
     return steps
   }

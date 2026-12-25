@@ -16,6 +16,7 @@ image = {
 
 
 def check_flow(page):
+    page.set_viewport_size({"width": 1440, "height": 900})
     page.goto("http://nginx/#flow")
     service = page.locator(".flow-service")
     inventory = page.locator('[data-service="Inventory"] span')
@@ -32,6 +33,29 @@ def check_flow(page):
     assert "9 → 10" in page.inner_text("#flow-diff")
     assert order.inner_text() == "CREATED"
     assert page.inner_text("#flow-sqs .active") == "inventory"
+    assert page.evaluate("""() => {
+        const board = document.querySelector('.flow-board').getBoundingClientRect()
+        const panel = document.querySelector('.flow-execution').getBoundingClientRect()
+        return board.right <= panel.left && board.top === panel.top &&
+            document.documentElement.scrollWidth <= innerWidth
+    }""")
+    calls = page.locator("#flow-calls button")
+    calls.filter(has_text="receive_message").click()
+    assert "Inventory → SQS" in page.inner_text("#flow-current")
+    assert page.inner_text("#flow-poll .current") == "受信待ち"
+    assert page.locator("#flow-route .current[marker-start]").count() == 1
+    assert "9 点" in inventory.inner_text()
+    assert "Receipt" not in page.inner_text("#flow-diff")
+    calls.filter(has_text="schema.validate").click()
+    assert "SQS → Inventory" in page.inner_text("#flow-current")
+    assert page.inner_text("#flow-poll .current") == "受信"
+    assert page.locator("#flow-route .current[marker-end]").count() == 1
+    calls.filter(has_text="consumer.handle").click()
+    assert "10 点" in inventory.inner_text()
+    assert "Receipt" in page.inner_text("#flow-diff")
+    calls.filter(has_text="delete_message").click()
+    assert page.inner_text("#flow-poll .current") == "削除"
+    assert "10 点" in inventory.inner_text()
     page.click("#flow-prev")
     assert "9 点" in inventory.inner_text()
     page.click("#flow-next")
@@ -51,11 +75,14 @@ def check_flow(page):
     page.click("#flow-play")
     page.click('[data-event="ShippingDelivered"]')
     assert "購読なし" in page.inner_text("#flow-message")
+    assert "receive_message" not in page.inner_text("#flow-calls")
     assert page.inner_text('[data-service="Shipping"] span') == "DELIVERED"
     assert order.inner_text() == "SHIPPING"
 
     page.set_viewport_size({"width": 375, "height": 810})
     page.click('[data-event="ProductUpdated"]')
+    assert "index.project" in page.inner_text("#flow-calls")
+    assert "Receipt.objects" not in page.inner_text("#flow-calls")
     assert "3,500" in page.inner_text('[data-service="Search"]')
     page.click("#flow-prev")
     assert "3,200" in page.inner_text('[data-service="Search"]')
@@ -221,6 +248,7 @@ def check_manual_shipping(browser, buyer):
         buyer.reload()
         buyer.get_by_role("heading", name="配送履歴").wait_for()
         detail = buyer.request.get(shipment_path, headers=headers).json()
+        assert detail["tracking_number"].startswith("LAB-")
         assert [entry["status"] for entry in detail["history"]] == [
             "REGISTERED",
             "SHIPPED",
@@ -269,6 +297,40 @@ def check_manual_shipping(browser, buyer):
         admin.close()
 
 
+def check_purchase(page):
+    page.locator(".card").first.wait_for()
+    page.click("#account")
+    page.fill("[name=recipient]", "テスト購入者")
+    page.fill("[name=postal_code]", "123-4567")
+    page.fill("[name=address]", "架空の住所")
+    page.click("#address button")
+    page.locator("[data-delete-address]").wait_for()
+    page.click("nav a[href='#catalog']")
+    page.fill("[name=q]", "Orbit")
+    with page.expect_response("**/api/search/search?*") as result:
+        page.click("#search button")
+    assert result.value.ok
+    page.locator(".card", has_text="Orbit").first.click()
+    page.locator("#add button").wait_for()
+    inventory_route = "**/api/inventory/stock?ids=*"
+    page.route(inventory_route, lambda route: route.fulfill(status=503), times=1)
+    page.reload()
+    page.get_by_text("在庫を取得できません").wait_for()
+    assert page.locator("#add button").is_disabled()
+    page.reload()
+    page.click("#add button")
+    page.get_by_text("注文確認へ", exact=False).click()
+    assert page.input_value("#checkout [name=address]") == "架空の住所"
+    assert page.input_value("#checkout [name=recipient]") == "テスト購入者"
+    page.select_option("[name=shipping_method]", "express")
+    page.select_option("[name=payment_method]", "wallet")
+    assert page.inner_text("#fee") == "¥600"
+    page.click("#checkout button")
+    page.get_by_role("heading", name="配送履歴").wait_for()
+    assert "速達の送料" in page.inner_text(".receipt")
+    assert "電子マネー" in page.inner_text(".receipt")
+
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch(args=["--no-sandbox"])
     page = browser.new_page(locale="ja-JP", base_url="http://nginx")
@@ -282,21 +344,7 @@ with sync_playwright() as pw:
     page.fill("[name=username]", "browser-" + uuid.uuid4().hex[:12])
     page.fill("[name=password]", uuid.uuid4().hex)
     page.click("button[value=register]")
-    page.fill("[name=q]", "Orbit")
-    page.click("#search button")
-    page.locator(".card", has_text="Orbit").first.click()
-    page.locator("#add button").wait_for()
-    inventory_route = "**/api/inventory/stock?ids=*"
-    page.route(inventory_route, lambda route: route.fulfill(status=503), times=1)
-    page.reload()
-    page.get_by_text("在庫を取得できません").wait_for()
-    assert page.locator("#add button").is_disabled()
-    page.reload()
-    page.click("#add button")
-    page.get_by_text("注文確認へ", exact=False).click()
-    page.fill("[name=address]", "架空の住所")
-    page.click("#checkout button")
-    page.get_by_role("heading", name="配送履歴").wait_for()
+    check_purchase(page)
     shipping_route = "**/api/shipping/shipments?ids=*"
     page.route(shipping_route, lambda route: route.fulfill(status=503), times=1)
     page.reload()

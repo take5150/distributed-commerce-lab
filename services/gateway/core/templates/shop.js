@@ -85,11 +85,13 @@ const controls = () => `<label>Saga 方式<select name="mode">${options([['orche
 let filters = {};
 
 async function catalog() {
+  const hash = location.hash;
   const cats = await api('product/categories');
   const rows = await api('search/search?' + new URLSearchParams(filters));
+  if (hash !== location.hash) return;
   app.innerHTML = `<div class="line"><div>${heading('CATALOG', '商品一覧')}</div><span class="muted">${rows.length} 件の商品</span></div>
- <form class="filters" id="search"><input type="search" name="q" aria-label="検索" placeholder="商品名で検索" value="${esc(filters.q)}"><select name="category" aria-label="カテゴリ">${options([['', 'すべてのカテゴリ'], ...cats.map(c => [c.name, c.name])], filters.category)}</select><input class="price" name="min" type="number" min="0" placeholder="最低価格" value="${esc(filters.min)}"><input class="price" name="max" type="number" min="0" placeholder="最高価格" value="${esc(filters.max)}"><button>検索する</button></form>
- <div class="grid">${rows.map(p => `<a class="card" href="#product/${p.id}">${art(p)}<div class="copy"><h3>${esc(p.name)}</h3><div class="line"><strong>${yen(p.price)}</strong><span class="arrow">↗</span></div></div></a>`).join('')}</div>${rows.length ? '' : '<p>該当商品がありません。検索条件を変えてください。</p>'}`;
+ <form class="filters" id="search"><input type="search" name="q" aria-label="検索" placeholder="商品名・ブランド・説明で検索" value="${esc(filters.q)}"><select name="category" aria-label="カテゴリ">${options([['', 'すべてのカテゴリ'], ...cats.map(c => [c.name, c.name])], filters.category)}</select><input class="price" name="min" type="number" min="0" placeholder="最低価格" value="${esc(filters.min)}"><input class="price" name="max" type="number" min="0" placeholder="最高価格" value="${esc(filters.max)}"><select name="sort" aria-label="並び順">${options([['', 'おすすめ順'], ['asc', '価格の安い順'], ['desc', '価格の高い順']], filters.sort)}</select><button>検索する</button></form>
+ <div class="grid">${rows.map(p => `<a class="card" href="#product/${p.id}">${art(p)}<div class="copy"><small>${esc(p.brand)}</small><h3>${esc(p.name)}</h3><div class="line"><strong>${yen(p.price)}</strong><span class="arrow">↗</span></div></div></a>`).join('')}</div>${rows.length ? '' : '<p>該当商品がありません。検索条件を変えてください。</p>'}`;
 }
 const attributeRow = `<div class="row">
  <label class="grow">属性名<input name="attributeName"></label>
@@ -117,6 +119,8 @@ function newProduct() {
   app.innerHTML = `<div class="narrow"><h1>商品登録</h1>
  <form id="product-new" class="box stack">
  <label>商品名<input name="name" maxlength="150" required></label>
+ <label>ブランド・出版社<input name="brand" maxlength="80"></label>
+ <label>商品説明<textarea name="description" maxlength="1000" rows="3"></textarea></label>
  <label>カテゴリ<input name="category" maxlength="80" required></label>
  <label>価格（円）<input name="price" type="number" min="1" max="100000000" step="1" required></label>
  ${imageInput()}
@@ -147,7 +151,10 @@ function productAttributes(fields) {
 async function product(id) {
   const [p, stock] = await Promise.all([api('product/products/' + id), optionalRead('inventory/stock?ids=' + id)]);
   const n = stock?.[0]?.available ?? 0;
-  app.innerHTML = `<a href="#catalog">← 商品一覧へ</a><section class="detail">${art(p)}<div class="stack">${heading('PRODUCT', esc(p.name))}<strong>${yen(p.price)}</strong><div>${Object.entries(p.attributes).map(([k, v]) => `<div class="line row"><span class="muted">${esc(k)}</span>${esc(v)}</div>`).join('')}</div><span>${stock === null ? '在庫を取得できません' : `在庫 ${n} 点`}</span><form class="row" id="add"><input type="hidden" name="id" value="${p.id}"><input class="qty" name="quantity" type="number" min="1" max="${n}" value="1" required><button ${n ? '' : 'disabled'}>カートに追加</button></form></div></section>`;
+  app.innerHTML = `<a href="#catalog">← 商品一覧へ</a><section class="detail">${art(p)}<div class="stack">${heading(esc(p.brand || 'PRODUCT'), esc(p.name))}<strong>${yen(p.price)}</strong>
+ <p class="description">${esc(p.description)}</p><div>${Object.entries(p.attributes).map(([k, v]) => `<div class="line row"><span class="muted">${esc(k)}</span>${esc(v)}</div>`).join('')}</div><span>${stock === null ? '在庫を取得できません' : `在庫 ${n} 点`}</span>
+ ${n && n <= stock[0].low_stock_threshold ? '<div><span class="badge bad">残りわずか</span></div>' : ''}
+ <form class="row" id="add"><input type="hidden" name="added_price" value="${p.price}"><input type="hidden" name="id" value="${p.id}"><input class="qty" name="quantity" type="number" min="1" max="${n}" value="1" required><button ${n ? '' : 'disabled'}>カートに追加</button></form></div></section>`;
   if (!user?.admin) return;
   const details = $('.detail .stack');
   details.insertAdjacentHTML('beforeend', `<form id="product-image" class="box stack">
@@ -163,29 +170,72 @@ async function product(id) {
  <input type="hidden" name="id" value="${esc(p.id)}">
  <label>数量<input name="quantity" type="number" min="1" max="10000000" step="1" value="1" required></label>
  <p class="form-error" role="alert" hidden></p>
+ <label>残りわずかと表示する在庫数（点以下）<input name="low_stock_threshold" type="number" min="0" max="10000000" value="5" required></label>
  <button type="submit">初期在庫を登録する</button>
  </form>`);
   }
 }
 
+const delivery = {standard: '通常配送', express: '速達'};
+const payment = {card: 'クレジットカード', wallet: '電子マネー'};
+const addressFields = `
+ <label>宛名（任意）<input name="recipient" autocomplete="off" maxlength="80" placeholder="架空の氏名"></label>
+ <label>郵便番号（任意）<input name="postal_code" autocomplete="off" maxlength="8" pattern="[0-9]{3}-?[0-9]{4}" placeholder="123-4567"></label>
+ <label>配送先住所<input name="address" autocomplete="off" required maxlength="300" placeholder="検証用の架空住所を入力"></label>`;
+const destination = a => [a.recipient && a.recipient + ' 様', a.postal_code && '〒' + a.postal_code, a.address].filter(Boolean).join('　');
+
 async function cart(checkout) {
   const {
     items,
+    added_prices,
     ttl
   } = await api('cart/cart');
   const rows = Object.keys(items).length ? await api('product/products?ids=' + encodeURIComponent(Object.keys(items).join(','))) : [];
   const total = rows.reduce((sum, p) => sum + p.price * items[p.id], 0);
-  const addresses = checkout ? await api('user/addresses') : [];
-  app.innerHTML = heading(checkout ? 'CHECKOUT' : 'CART', checkout ? '注文確認' : 'カート') + `<div class="box">${rows.map(p => `<div class="row"><b class="grow">${esc(p.name)}</b>${checkout ? items[p.id] + ' 点' : `<input type="number" min="1" max="999" value="${items[p.id]}" class="qty" data-qty="${p.id}" aria-label="数量"><button class="light" data-remove="${p.id}">削除</button>`}<strong>${yen(items[p.id] * p.price)}</strong></div>`).join('') || 'カートは空です。<a href="#catalog">商品を選ぶ</a>'}
- ${rows.length ? `<div class="line row"><span>合計</span><strong>${yen(total)}</strong></div><p class="muted">有効期限まで約 ${Math.ceil(ttl / 60)} 分</p>` : ''}</div>`;
+  const missing = Object.keys(items).filter(id => !rows.some(p => p.id === id));
+  app.innerHTML = heading(checkout ? 'CHECKOUT' : 'CART', checkout ? '注文確認' : 'カート') + `<div class="box">${rows.map(p => `<div class="row"><div class="grow"><b>${esc(p.name)}</b><br>単価 ${yen(p.price)}
+ ${added_prices[p.id] && added_prices[p.id] !== p.price ? `<span class="badge bad">追加時の価格 ${yen(added_prices[p.id])}</span>` : ''}</div>${checkout ? items[p.id] + ' 点' : `<input type="number" min="1" max="999" value="${items[p.id]}" class="qty" data-qty="${p.id}" aria-label="数量"><button class="light" data-remove="${p.id}">削除</button>`}<strong>${yen(items[p.id] * p.price)}</strong></div>`).join('') || (missing.length ? '' : 'カートは空です。<a href="#catalog">商品を選ぶ</a>')}
+ ${missing.map(id => `<div class="row">販売終了商品 <button class="light" data-remove="${esc(id)}">削除</button></div>`).join('')}
+ ${rows.length ? `<div class="line row"><span>商品小計</span><strong>${yen(total)}</strong></div><p class="muted">有効期限まで約 ${Math.ceil(ttl / 60)} 分</p>` : ''}</div>`;
+  if (missing.length || rows.length > 50) {
+    app.innerHTML += '<p>販売終了商品を削除し、50品目以内にしてください。</p>';
+    return;
+  }
   if (!rows.length) return;
   if (!checkout) {
     app.innerHTML += '<a class="btn" href="#checkout">注文確認へ →</a>';
     return;
   }
-  app.innerHTML += `<form id="checkout" class="box stack"><label>配送先<input name="address" list="saved" required maxlength="300" placeholder="検証用の架空住所を入力" value="${esc(addresses[0]?.address)}"></label><datalist id="saved">${addresses.map(a => `<option value="${esc(a.address)}">`).join('')}</datalist>${controls()}<button>注文を送信する</button></form>`;
-  // 数量はフォームの data-items に保持し、送信時に配送先などの入力値と合わせる。
-  $('#checkout').dataset.items = JSON.stringify(Object.fromEntries(rows.map(p => [p.id, items[p.id]])));
+  const [addresses, {shipping_fees, payment_methods}] = await Promise.all([api('user/addresses'), api('order/options')]);
+  app.innerHTML += `<form id="checkout" class="box stack">
+ <h2>お届け先</h2>
+ ${addresses.length ? `<label>登録済みの配送先<select id="saved">${options([...addresses.map((a, i) => [i, destination(a)]), ['', '新しい配送先']])}</select></label>` : ''}
+ ${addressFields}
+ <h2>配送とお支払い</h2>
+ <label>配送方法<select name="shipping_method">${options(Object.entries(shipping_fees).map(([key, fee]) => [key, delivery[key] + '　' + (fee ? yen(fee) : '無料')]))}</select></label>
+ <label>お支払い方法（模擬）<select name="payment_method">${options(payment_methods.map(key => [key, payment[key]]))}</select></label>
+ <details><summary>実験設定</summary>${controls()}</details>
+ <div class="line">送料<span id="fee"></span></div>
+ <div class="line">お支払い合計<strong id="total" aria-live="polite"></strong></div>
+ <p class="form-error" role="alert" hidden></p><button>注文を送信する</button></form>`;
+  const form = $('#checkout');
+  if (addresses.length) {
+    const saved = $('#saved');
+    saved.onchange = () => {
+      const row = addresses[saved.value];
+      for (const key of ['recipient', 'postal_code', 'address']) form.elements[key].value = row?.[key] || '';
+    };
+    saved.onchange();
+  }
+  const method = form.elements.shipping_method;
+  method.onchange = () => {
+    const fee = shipping_fees[method.value];
+    $('#fee').textContent = yen(fee);
+    $('#total').textContent = yen(total + fee);
+    form.dataset.total = total + fee;
+  };
+  method.onchange();
+  form.dataset.items = JSON.stringify(items);
 }
 const states = {
   CREATED: '受付済み',
@@ -220,7 +270,8 @@ async function manageShipping() {
   for (const [status, title, empty] of [['REGISTERED', '発送待ち', '発送待ちの注文はありません。'], ['SHIPPED', '配達待ち', '配達待ちの注文はありません。']]) {
     const entries = rows.filter(row => row.status === status);
     app.innerHTML += `<section class="box"><h2>${title}</h2>${entries.map(row => `<div class="row">
- <div class="grow shipment-id">注文ID ${esc(row.id)}<br><small>${new Date(row.at).toLocaleString('ja-JP')}</small></div>
+ <div class="grow shipment-id">${esc(delivery[row.shipping_method || 'standard'])}　注文ID ${esc(row.id)}<br>
+ ${row.tracking_number ? '追跡番号 ' + esc(row.tracking_number) + '<br>' : ''}<small>${new Date(row.at).toLocaleString('ja-JP')}</small></div>
  ${shipmentAction(row.id, row.status)}</div>`).join('') || `<p>${empty}</p>`}</section>`;
   }
 }
@@ -234,7 +285,13 @@ async function orders(id) {
     const ship = ships?.find(s => s.id === r.id);
     html += `<section class="box"><div class="line"><small>${new Date(r.created).toLocaleString('ja-JP')}　#${r.id.slice(0, 8)}</small>${badge(ship?.status || r.state)}</div><div class="row"><b class="grow">${r.items.map(i => esc(i.name) + ' × ' + i.quantity).join('、')}</b><strong>${yen(r.total)}</strong></div><div class="line"><small>${r.mode} / ${r.scenario} / ${r.state}</small>${!id ? `<a href="#orders/${r.id}">詳細・配送状況 →</a>` : ''}</div>`;
     if (id) {
-      html += `<p>配送先　${esc(r.address)}</p>`;
+      html += `<div class="receipt">
+        ${r.items.map(i => `<div class="line"><span>${i.brand && !i.name.startsWith(i.brand) ? esc(i.brand) + ' / ' : ''}${esc(i.name)}　${yen(i.price)} × ${i.quantity}</span><b>${yen(i.price * i.quantity)}</b></div>`).join('')}
+        <div class="line">商品小計<span>${yen(r.total - r.shipping_fee)}</span></div>
+        <div class="line">${esc(delivery[r.shipping_method])}の送料<span>${yen(r.shipping_fee)}</span></div>
+        <div class="line">${esc(payment[r.payment_method])}（模擬）<strong>${yen(r.total)}</strong></div>
+      </div><p>配送先　${esc(destination(r))}</p>`;
+      if (ship?.tracking_number) html += `<p>追跡番号　${esc(ship.tracking_number)}</p>`;
       if (['CREATED', 'HELD'].includes(r.state)) html += `<button class="danger" data-cancel="${id}">注文を取り消す</button>`;
       if (ship) {
         const detail = await optionalRead('shipping/shipments/' + id);
@@ -250,8 +307,11 @@ async function orders(id) {
   if (rows.some(r => !['CANCELLED', 'SHIPPING', 'COMPLETED'].includes(r.state))) timer = setTimeout(render, 1500);
 }
 
-function account() {
-  app.innerHTML = `<div class="narrow">${heading('ACCOUNT', user ? esc(user.username) : 'ログイン')}${user ? `<div class="box stack"><form id="address" class="stack"><label>新しい配送先<input name="address" required maxlength="300"></label><button>配送先を登録</button></form><button class="light" data-logout>ログアウト</button></div>` : `<form class="box stack" id="login"><label>ユーザー名<input name="username" autocomplete="username" required></label><label>パスワード<input type="password" name="password" autocomplete="current-password" minlength="8" required></label><button value="login">ログイン</button><button value="register" class="light">新規登録して始める</button></form>`}</div>`;
+async function account() {
+  const addresses = user ? await api('user/addresses') : [];
+  app.innerHTML = `<div class="narrow">${heading('ACCOUNT', user ? esc(user.username) : 'ログイン')}${user ? `<div class="box stack"><h2>配送先</h2>
+ ${addresses.map(a => `<div class="row"><span class="grow">${esc(destination(a))}</span><button class="light" data-delete-address="${a.id}">削除</button></div>`).join('')}
+ <form id="address" class="stack">${addressFields}<button>配送先を登録</button></form><button class="light" data-logout>ログアウト</button></div>` : `<form class="box stack" id="login"><label>ユーザー名<input name="username" autocomplete="username" required></label><label>パスワード<input type="password" name="password" autocomplete="current-password" minlength="8" required></label><button value="login">ログイン</button><button value="register" class="light">新規登録して始める</button></form>`}</div>`;
 }
 
 async function lab() {
@@ -292,7 +352,7 @@ async function render() {
       return;
     }
     $('#count').textContent = user ? Object.values((await api('cart/cart')).items).reduce((a, b) => a + b, 0) : 0;
-    if (page === 'product') await product(id);else if (page === 'account') account();else if (page === 'cart' || page === 'checkout') await cart(page === 'checkout');else if (page === 'orders') await orders(id);else if (page === 'shipping') await manageShipping();else if (page === 'lab') await lab();else await catalog();
+    if (page === 'product') await product(id);else if (page === 'account') await account();else if (page === 'cart' || page === 'checkout') await cart(page === 'checkout');else if (page === 'orders') await orders(id);else if (page === 'shipping') await manageShipping();else if (page === 'lab') await lab();else await catalog();
   } catch (e) {
     app.innerHTML = '<div class="box">' + esc(e.message) + '　<button data-retry>再試行</button></div>';
   }
@@ -326,7 +386,7 @@ app.onsubmit = async e => {
         break;
       case 'address':
         await api('user/addresses', 'POST', d);
-        f.reset();
+        await render();
         note('配送先を登録しました');
         break;
       case 'experiment':
@@ -345,6 +405,8 @@ app.onsubmit = async e => {
         const p = await api('product/products', 'POST', {
           name,
           category,
+          brand: d.brand,
+          description: d.description,
           price: Number(d.price),
           attributes: productAttributes(fields)
         });
@@ -365,6 +427,7 @@ app.onsubmit = async e => {
       case 'initial-stock':
         await api('inventory/stock', 'POST', {
           id: d.id,
+          low_stock_threshold: Number(d.low_stock_threshold),
           quantity: Number(d.quantity)
         });
         note('初期在庫を登録しました');
@@ -375,12 +438,13 @@ app.onsubmit = async e => {
           location.hash = 'account';
           break;
         }
-        await api('cart/cart', 'POST', d);
+        await api('cart/cart', 'POST', {...d, added_price: Number(d.added_price)});
         location.hash = 'cart';
         break;
       case 'checkout': {
         const body = {
           ...d,
+          expected_total: Number(f.dataset.total),
           items: JSON.parse(f.dataset.items)
         };
 
@@ -444,6 +508,7 @@ app.onclick = async e => {
       location.hash = 'catalog';
       return;
     }
+    if (d.deleteAddress) await api('user/addresses/' + d.deleteAddress, 'DELETE');
     if (d.remove) await api('cart/cart', 'DELETE', {
       id: d.remove
     });

@@ -10,6 +10,7 @@ def ping():
 
 @route("GET", "public")
 def search(r):
+    # 商品一覧は検索用の索引から取得する。原本の更新からイベントが反映されるまで旧価格が見えることがある。
     return index.search(r.GET)
 
 
@@ -31,7 +32,9 @@ def db_rows(r, table):
 
     if table != "products":
         raise Http404
-    columns = "id name category price version deleted attributes facets image".split()
+    columns = (
+        "id name brand category price description version deleted attributes facets image".split()
+    )
     start = page_offset(r)
     result = index.requests.post(
         index.index + "/_search",

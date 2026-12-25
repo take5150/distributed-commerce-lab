@@ -12,6 +12,8 @@ server: grpc.Server
 
 class Server(rpc.InventoryServicer):
     def Change(self, request, context):
+        # 内部呼び出しのキーを検査してから、イベント受信と共通の在庫処理に渡す。
+        # gRPC は Django の HTTP 処理を通らないため、例外時も finally で DB 接続を閉じる。
         if dict(context.invocation_metadata()).get("service-key") != KEY:
             context.abort(grpc.StatusCode.PERMISSION_DENIED, "unauthorized")
         try:
@@ -31,6 +33,7 @@ class Server(rpc.InventoryServicer):
 
 
 def start():
+    # Order からの直接指示を受ける gRPC サーバーと、SQS を読む購読処理を同じワーカーで起動する。
     global server
     server = grpc.server(ThreadPoolExecutor(max_workers=8))
     rpc.add_InventoryServicer_to_server(Server(), server)
