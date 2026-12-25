@@ -1,7 +1,7 @@
-from django.db.models import F
+from django.db.models import F, Sum
 from django.urls import path
 from shared.http import route, ValidationError
-from .models import Stock
+from .models import Stock, Reservation
 from .stock import change
 
 
@@ -34,4 +34,41 @@ def reserve(r, action):
     return {"state": change(action, r.data["id"], r.data["items"])}
 
 
-routes = [path("stock", stock), path("internal/<str:action>", reserve)]
+@route("GET", "internal")
+def db_status(r):
+    from shared.observations import state_counts
+    from shared.outbox import Outbox
+
+    states = state_counts(Reservation)
+    return {
+        "商品数": Stock.objects.count(),
+        "在庫合計": Stock.objects.aggregate(n=Sum("available", default=0))["n"],
+        "引当": sum(states.values()),
+        "未送信イベント": Outbox.objects.filter(sent=None).count(),
+        **states,
+    }
+
+
+@route("GET", "internal")
+def db_rows(r, table):
+    from shared.observations import model_page
+    from shared.outbox import Outbox, Receipt
+
+    return model_page(
+        r,
+        table,
+        {
+            "core_stock": (Stock, "id available version", "id"),
+            "core_reservation": (Reservation, "id state items", "id"),
+            "core_outbox": (Outbox, "id sent", "-id"),
+            "core_receipt": (Receipt, "id", "id"),
+        },
+    )
+
+
+routes = [
+    path("internal/db-status", db_status),
+    path("internal/db-rows/<slug:table>", db_rows),
+    path("stock", stock),
+    path("internal/<str:action>", reserve),
+]

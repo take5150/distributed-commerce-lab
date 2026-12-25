@@ -9,6 +9,9 @@ from .inventory import stock
 from .models import Order
 
 
+ORCHESTRATION_ACTIVE_STATES = ("CREATED", "HELD", "PAYING", "PAID", "VOIDING", "RELEASING")
+
+
 def payload(order):
     return {
         "id": str(order.id),
@@ -74,7 +77,7 @@ def advance():
     ids = (
         Order.objects.filter(
             mode="orchestration",
-            state__in=["CREATED", "HELD", "PAYING", "PAID", "VOIDING", "RELEASING"],
+            state__in=ORCHESTRATION_ACTIVE_STATES,
         )
         .order_by("updated")
         .values_list("id", flat=True)

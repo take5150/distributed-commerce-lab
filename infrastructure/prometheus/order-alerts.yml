@@ -1,0 +1,13 @@
+groups:
+  - name: order-progress
+    rules:
+      - alert: OrderSagaStalled
+        expr: lab_order_oldest_state_seconds{job="order"} >= 30 and on (job, instance) up{job="order"} == 1
+        annotations:
+          summary: '{{ $labels.mode }} の注文が {{ $labels.state }} で滞留しています'
+          description: '同じ自動処理状態に30秒以上留まっています。OrderのログとJaegerで確認してください。'
+      - alert: OrderMetricsUnavailable
+        expr: up{job="order"} == 0
+        for: 15s
+        annotations:
+          summary: 'Orderのメトリクスを取得できません'

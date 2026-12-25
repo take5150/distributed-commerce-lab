@@ -490,6 +490,7 @@ services:
     - 127.0.0.1:9095:9090
     volumes:
     - ./infrastructure/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    - ./infrastructure/prometheus/order-alerts.yml:/etc/prometheus/order-alerts.yml:ro
     - prometheus:/prometheus
   grafana:
     image: grafana/grafana:12.2.1
@@ -525,6 +526,8 @@ services:
     - test
     build: ./tests/e2e
     image: commerce-lab/browser:1.0
+    environment:
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?run make setup}
     networks:
     - frontend-network
     shm_size: 512m

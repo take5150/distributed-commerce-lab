@@ -72,4 +72,42 @@ def detail(r, pk):
     return get_object_or_404(rows.values(), pk=pk)
 
 
-routes = [path("orders", orders), path("orders/<uuid:pk>", detail)]
+@route("GET", "internal")
+def db_status(r):
+    from shared.observations import state_counts
+    from shared.outbox import Outbox
+
+    states = state_counts(Order)
+    return {
+        "注文": sum(states.values()),
+        "未送信イベント": Outbox.objects.filter(sent=None).count(),
+        **states,
+    }
+
+
+@route("GET", "internal")
+def db_rows(r, table):
+    from shared.observations import model_page
+    from shared.outbox import Outbox, Receipt
+
+    return model_page(
+        r,
+        table,
+        {
+            "core_order": (
+                Order,
+                "id state total mode scenario owner created updated items",
+                "-created id",
+            ),
+            "core_outbox": (Outbox, "id sent", "-id"),
+            "core_receipt": (Receipt, "id", "id"),
+        },
+    )
+
+
+routes = [
+    path("internal/db-status", db_status),
+    path("internal/db-rows/<slug:table>", db_rows),
+    path("orders", orders),
+    path("orders/<uuid:pk>", detail),
+]

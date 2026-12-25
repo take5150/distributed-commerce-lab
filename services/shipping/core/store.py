@@ -103,6 +103,24 @@ def history(pk):
     ]
 
 
+def active() -> list[dict[str, str]]:
+    rows: list[dict[str, str]] = []
+    paginator = aws("dynamodb").get_paginator("scan")
+    pages = paginator.paginate(
+        TableName=table,
+        ConsistentRead=True,
+        FilterExpression="sk = :meta AND #status IN (:registered, :shipped)",
+        ProjectionExpression="id, #status, #at",
+        ExpressionAttributeNames={"#status": "status", "#at": "at"},
+        ExpressionAttributeValues=encode(
+            {":meta": "META", ":registered": "REGISTERED", ":shipped": "SHIPPED"}
+        ),
+    )
+    for page in pages:
+        rows.extend(decode(item) for item in page["Items"])
+    return sorted(rows, key=lambda row: (row["status"], row["at"], row["id"]))
+
+
 def many(owner, ids):
     client = aws("dynamodb")
     if not ids:

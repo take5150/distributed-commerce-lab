@@ -24,6 +24,7 @@ test:
 integration:
 	@set -e; for t in catalog order; do docker compose exec -T gateway python -c "$$(cat tests/integration/$$t.py)"$$'\n'"test_$$t()"; done
 	docker compose exec -T gateway python - < tests/integration/assets.py
+	docker compose exec -T gateway python - < tests/integration/databases.py
 e2e:
 	docker compose exec -T -e FULL=1 gateway python - < tests/e2e/checkout.py
 browser:

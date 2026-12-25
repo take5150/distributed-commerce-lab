@@ -1,0 +1,79 @@
+<main id="flow" class="wrap" hidden>
+  <div class="line flow-heading">
+    <div>
+      <div class="eyebrow">SYSTEM FLOW</div>
+      <h1>システム全体図</h1>
+    </div>
+    <div class="flow-picks">
+      <label>シナリオ<select id="flow-case"></select></label>
+      <label>Saga 方式<select id="flow-mode">
+        <option value="orchestration">Orchestration</option>
+        <option value="choreography">Choreography</option>
+      </select></label>
+    </div>
+  </div>
+  <p class="muted"><b id="flow-guide"></b> サンプル再生です。実際の注文やDBの更新は行いません。非同期処理の順序は一例です。</p>
+  <section class="flow-player" aria-label="シナリオ再生">
+    <div class="line flow-toolbar">
+      <div class="flow-position" aria-live="polite">
+        <b id="flow-counter"></b><h2 id="flow-title"></h2>
+      </div>
+      <div class="flow-actions">
+        <button class="light" id="flow-prev">← 前へ</button>
+        <button id="flow-play">▶ 連続再生</button>
+        <button class="light" id="flow-next">次へ →</button>
+        <select id="flow-speed" aria-label="再生速度">
+          <option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option>
+        </select>
+      </div>
+    </div>
+    <div class="flow-progress"><div></div></div>
+    <div class="flow-scene">
+      <div class="flow-board">
+        <div class="line flow-key">
+          <span>ブラウザ → Nginx → Gateway</span>
+          <span><i></i>同期 HTTP / gRPC　<i></i>非同期 SNS / SQS</span>
+        </div>
+        <div class="flow-network">
+          <svg class="flow-lines" viewBox="0 0 800 400" preserveAspectRatio="none" aria-hidden="true">
+            <defs>
+              <marker id="flow-arrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+                <path d="M0 0L6 3L0 6Z" fill="currentColor"/>
+              </marker>
+            </defs>
+            <path class="flow-wire" d="M100 158V108 M100 132H700V108 M300 132V108 M500 132V108 M100 242V292 M100 268H700V292 M300 268V292 M500 268V292 M200 132V268"/>
+            <path class="flow-wire flow-async" d="M300 158V121H500V108 M388 200H424 M600 158V121H700V108 M260 242V279H700V292 M100 292V279H260V292 M500 279V292 M600 242V258H340V292"/>
+            <g id="flow-route"></g>
+            <circle id="flow-packet" r="7" stroke="white" stroke-width="2" visibility="hidden"/>
+          </svg>
+          <div class="flow-broker" id="flow-sns"><b>SNS</b><code>commerce</code></div>
+          <div class="flow-broker" id="flow-sqs"><b>SQS</b><div></div></div>
+        </div>
+        <div class="flow-caption">サービスを選ぶと、その時点の保存内容を確認できます。</div>
+      </div>
+      <aside class="flow-info" aria-label="処理の詳細">
+        <div id="flow-message"></div>
+        <h3>DBの変化</h3>
+        <div id="flow-diff"></div>
+      </aside>
+    </div>
+    <div class="flow-timeline" role="group" aria-label="処理の順番"></div>
+  </section>
+  <details id="flow-json"><summary>メッセージの JSON 例・主要項目</summary><pre></pre></details>
+  <details class="flow-help">
+    <summary>DBの見方　Outbox・Receipt・配送履歴</summary>
+    <p><b>Outbox</b> は送信予定のイベントです。注文・在庫・決済の各サービスは業務データと一緒に保存し、SNS への送信後に送信済みと記録します。</p>
+    <p><b>Receipt</b> は受信した event_id の記録です。同じ ID が再び届いても、在庫の減算などを繰り返しません。</p>
+    <p><b>Shipping</b> では META が現在の状態、H# が履歴、OUT# が未送信イベントです。送信後に OUT# だけを削除します。</p>
+    <p>図は主要項目を抜粋しています。各サービスは自分のDBだけを更新し、通信で結果を伝えます。</p>
+  </details>
+  <section class="flow-events">
+    <h2>イベント一覧</h2>
+    <p class="muted">SNS の commerce トピックから、イベント名に応じて SQS に配信します。イベント名を選ぶと、対応する場面に移動します。</p>
+    <div id="flow-events"></div>
+  </section>
+  <dialog aria-labelledby="flow-store-name" id="flow-store">
+    <form method="dialog" class="line"><h2 id="flow-store-name"></h2><button class="light">閉じる</button></form>
+    <div></div>
+  </dialog>
+</main>

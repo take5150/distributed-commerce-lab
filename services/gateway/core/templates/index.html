@@ -3,14 +3,19 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Distributed Commerce Lab</title>
-<style>{% include "shop.css" %}</style>
+<style>{% include "shop.css" %}
+{% include "flow.css" %}</style>
 </head>
 <body>
 <header><div class="wrap bar">
 <a class="brand" href="#catalog"><svg width="34" height="36" viewBox="0 0 34 36" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M2 10 17 2l15 8v16l-15 8-15-8Zm0 0 15 8 15-8M17 18v16M9 6l15 8v9"/></svg>Commerce Lab</a>
-<nav><a href="#catalog">商品一覧</a><a href="#orders">注文履歴</a><a href="#lab">障害検証</a></nav>
+<nav><a href="#catalog">商品一覧</a><a href="#product-new" hidden>商品登録</a><a href="#orders">注文履歴</a><a href="#shipping" hidden>配送管理</a><a href="#lab">障害検証</a><a href="#flow">システム全体図</a><a href="#databases" hidden>DB状態</a></nav>
 <div class="tools"><a href="#account" id="account">ログイン</a><a class="btn dark" href="#cart"><svg width="17" height="17" viewBox="0 0 20 20" stroke="currentColor" fill="none" stroke-width="1.8"><path d="M1 2h3l2 11h10l2-8H5"/><circle cx="8" cy="17" r="1"/><circle cx="15" cy="17" r="1"/></svg>カート <span id="count">0</span></a></div>
 </div></header>
 <main id="app" class="wrap"></main><aside id="notice" role="status" hidden></aside>
+{% include "flow.html" %}
 <footer class="wrap"><span>Distributed Commerce Lab</span><small>LOCAL ENVIRONMENT　/　模擬決済専用</small></footer>
-<script>{% include "shop.js" %}</script></body></html>
+<script>{% include "flow-scenarios.js" %}
+{% include "flow.js" %}
+{% include "databases.js" %}
+{% include "shop.js" %}</script></body></html>

@@ -14,3 +14,48 @@
 - `make messages` で重複、逆順、削除後の古い更新、不正メッセージのDLQ移動、再送後の配送登録が1件であることを確認した。
 - `make backup`、`make restore` は稼働中の既存項目に対して実行し、読込と再送を確認した。実行時のS3は空で、全ボリューム喪失からの災害復旧は検証していない。
 - `make proto` によるホスト側生成とDockerビルド時の生成を確認。[測定記録](../experiments/results.md)にDB比較、通信量・レイテンシ、k6を記録。実AWS、実決済、長期耐久試験は対象外。
+
+## システム全体図（2026-12-25 JST）
+
+- `docker compose config -q`、Gateway の pytest 3件、`make check` が成功。Strawberry の依存パッケージ名に関する既存の非推奨警告が1件あった。
+- `make integration`、`make e2e`、`make browser` が成功。両方式の決済成功・失敗・タイムアウト計6件と既存の購入経路を確認。全体図では未ログイン表示、決済失敗時の方式切替、巻き戻し、DB詳細、JSON、停止・再開、配送と検索のイベントへの移動を確認した。
+- 注文5シナリオ×2方式と、会員登録・カート追加、商品更新・検索反映の計12通り、116場面を検査。SNS のメッセージ例45件はすべて v1 スキーマを満たし、全14種類の配送先が LocalStack の購読設定と一致した。
+- Chromium で幅 320、375、768、1090、1366 px のそれぞれで全116場面を表示し、ページの横あふれ、サービス・SNS・SQS 枠の文字あふれが0件。全14種類のイベントから該当場面へ移動できた。同期引当の再生中は Inventory が残数9点・HELD、Order が CREATED の段階を経て、応答後に Order が HELD になった。
+
+## 管理者による手動発送（2026-12-25 JST）
+
+- 注文確定イベントで配送を `REGISTERED` に登録する。管理者画面では Shipping が所有する DynamoDB テーブルを走査し、現在値が `REGISTERED` または `SHIPPED` の配送を表示する。発送と配達完了は既存の管理者限定 API で更新し、配送履歴と配送イベントを保存する。
+- `docker compose config -q`、Gateway の pytest 3件、Shipping の pytest 2件、`make check`、`make integration`、`make e2e` の6シナリオが成功。
+- `make browser` で購入者の配送が発送待ちで止まり、購入者の管理一覧取得と発送リクエストが HTTP 403 になることを確認。別セッションの管理者が発送と配達完了を記録でき、購入者の注文詳細に3段階の履歴が表示された。
+
+## DB状態の画面（2026-12-25 JST）
+
+- ローカル Compose の Gateway コンテナから Nginx 経由で管理者として9ストアへ並行リクエストを送信。ログインを除く全応答の取得時間は1回の計測で231 ms、全件 HTTP 200。MongoDB の公開商品と OpenSearch の検索対象は各6件、注文95件、決済64件、Redis は2キー、S3 は画像0件だった。テストの実行やデータ変更で値は変動する。
+- Chromium で購入者にはリンクが表示されず、集計APIも403になることを確認。管理者では9件の取得成功と配送完了の内訳を確認。再取得時にブラウザでカート集計だけ503を返すと、8件成功、1件失敗と表示された。幅375pxでページの横あふれなし。
+- `docker compose config -q`、9サービスの `make test`（計14件）、`make integration`、`make browser` が成功。Gateway のテストでは既存依存の lia に関する非推奨警告が1件出た。
+
+## サービス別データ閲覧（2026-12-25 JST）
+
+- ローカルの9ストア、全18表で管理者向け取得を確認。注文・在庫・配送・検索などは1ページ目が25行で2ページ目も取得できた。0件の配送先と画像でも列情報を取得できた。各行のキーが表示列と一致し、住所本文、パスワード、イベント本文などの除外対象がないことを確認した。
+- Chromium で購入者の表APIが403になること、管理者が新規注文のIDで絞り込み、行の詳細表示、合計金額での並べ替え、商品原本への切り替えができることを確認した。幅375pxでも画面全体の横あふれなし。
+- `docker compose config -q`、`make browser`、`make test`（9サービス計15件）、`make integration`、`make check` が成功。既存の lia 非推奨警告が1件。
+
+## 管理者による商品登録（2026-12-25 JST）
+
+- Gateway の「商品登録」画面から既存の Product API に書き込み、返された商品IDで詳細を開く。在庫レコードが未作成なら、詳細から Inventory API に初期数量を登録できる。商品一覧への反映は既存の検索索引の同期に従う。
+- Chromium で購入者の直接アクセスに管理者権限の案内が表示され、登録APIは HTTP 403 を返した。管理者では属性の入力エラー時に商品名が保持され、属性2件と初期在庫3点を登録できた。登録後にカート追加が有効になり、検索APIでも商品を取得できた。幅375pxで登録画面と商品詳細に横あふれはなかった。試験商品を削除した後も、Inventory の在庫レコードは残る。
+- `docker compose config -q`、Gateway・Product・Inventory の pytest 計8件、`make integration`、`make browser`、`make check` が成功。Gateway の pytest で既存の lia 非推奨警告が1件出た。
+
+## 商品画像のアップロード（2026-12-25 JST）
+
+- ブラウザで選んだ画像を、商品IDの取得後にマルチパートで既存の Product API に送る。Product がローカルの S3 バケット `lab-products` に保存し、検索索引にも画像キーが反映される。アップロードだけが失敗した場合は、商品詳細でファイルを選び直せる。
+- Chromium で PNG のアップロード後に、購入者が取得した画像のバイト列と選択したファイルが一致し、商品詳細で表示されることを確認した。テキストファイルは登録フォームで拒否された。画像リクエストだけ HTTP 503 にすると、登録済みの商品詳細で再試行して同じ商品IDに画像を保存できた。
+- `docker compose config -q`、Gateway・Product の pytest 計6件、`make integration`、`make browser`、`make check` が成功。統合テストでは一般ユーザーからの画像登録が HTTP 403 になり、画像の削除後に取得すると HTTP 404 になることを確認した。
+
+## 注文の滞留、同期照会の縮退、契約の互換性（2026-12-25 JST）
+
+- `make recovery` で模擬決済を停止した。注文の `PAYING` 経過時間が33.3秒の時点で `OrderSagaStalled` の発火を確認し、Order の再起動後も同じ注文の滞留を検知した（43.3秒）。決済復帰後に同じ注文が `COMPLETED` になり、`PAYING` の経過時間は0秒、アラートは解消した。
+- Chromium で在庫照会を HTTP 503 にしても商品詳細が表示され、在庫の取得不可を明示してカート追加を無効にした。配送照会を HTTP 503 にしたときも注文詳細が表示され、通常応答に戻すと配送履歴を再取得できた。
+- Inventory と Shipping を実際に停止した。Nginx 経由で商品一覧と注文一覧を1リクエストで問い合わせ、GraphQL は各本体と取得不可の値を HTTP 200 で返し、補助情報の REST GET は両方 HTTP 503 を返した。再起動後は GraphQL の補助情報も取得でき、REST も HTTP 200 に戻った。GraphQL の応答時間は停止前123 ms、停止中89 ms、復旧後82 ms（各1回）。
+- 契約チェックは作業ツリーと `HEAD` の比較に成功した。一時コピーで OpenAPI の既存経路削除、protobuf の既存フィールド番号変更、イベント v1 の版番号変更を個別に加え、3件とも拒否されることを確認した。GitHub Actions 上での実行は未確認。
+- `docker compose config -q`、`promtool check config`、Order と Gateway の pytest 計10件、`make check`、`make integration`、`make e2e`（6ケース）、`make browser` が成功。Gateway の pytest で既存の lia 非推奨警告が1件出た。

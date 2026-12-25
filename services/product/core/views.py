@@ -1,3 +1,4 @@
+from django.http import Http404
 from .images import upload, download
 from django.urls import path
 from rest_framework import serializers
@@ -57,7 +58,57 @@ def categories(r):
     return {"name": name}
 
 
+@route("GET", "internal")
+def db_status(r):
+    return {
+        "公開商品": repo.items.count_documents({"deleted": {"$ne": True}}),
+        "削除済み": repo.items.count_documents({"deleted": True}),
+        "カテゴリ": repo.categories.count_documents({}),
+    }
+
+
+@route("GET", "internal")
+def image_status(r):
+    from shared.events import aws
+    from .images import bucket
+
+    pages = aws("s3").get_paginator("list_objects_v2").paginate(Bucket=bucket)
+    count = size = 0
+    for page in pages:
+        for obj in page.get("Contents", []):
+            count += 1
+            size += obj["Size"]
+    return {"画像": count, "合計 (バイト)": size}
+
+
+@route("GET", "internal")
+def db_rows(r, table):
+    from itertools import islice
+    from shared.events import aws
+    from shared.observations import PAGE_SIZE, page_offset, table_page
+    from .images import bucket
+
+    start = page_offset(r)
+    if table == "objects":
+        pages = aws("s3").get_paginator("list_objects_v2").paginate(Bucket=bucket)
+        objects = (obj for page in pages for obj in page.get("Contents", []))
+        return table_page(["Key", "Size", "LastModified"], islice(objects, start, None))
+    if table == "products":
+        collection = repo.items
+        columns = "id name category price version deleted pending attributes image".split()
+    elif table == "categories":
+        collection = repo.categories
+        columns = ["id", "name"]
+    else:
+        raise Http404
+    records = collection.find({}, dict.fromkeys(columns, 1)).sort("_id", -1)
+    return table_page(columns, records.skip(start).limit(PAGE_SIZE + 1))
+
+
 routes = [
+    path("internal/db-status", db_status),
+    path("internal/db-rows/<slug:table>", db_rows),
+    path("internal/image-status", image_status),
     path("products", products),
     path("products/<str:pk>", detail),
     path("categories", categories),

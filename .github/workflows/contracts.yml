@@ -1,0 +1,24 @@
+name: Contract compatibility
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  compatibility:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install contract tools
+        run: python -m pip install -c shared/requirements.lock grpcio-tools jsonschema
+      - name: Compare contracts against the base revision
+        env:
+          CONTRACT_BASE: ${{ github.event.pull_request.base.sha }}
+        run: python scripts/check_contracts.py "$CONTRACT_BASE"

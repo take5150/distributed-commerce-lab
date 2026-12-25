@@ -49,4 +49,38 @@ def payments(r):
     return list(Payment.objects.values()[:200])
 
 
-routes = [path("internal/pay", process), path("payments", payments)]
+@route("GET", "internal")
+def db_status(r):
+    from shared.observations import state_counts
+    from shared.outbox import Outbox
+
+    states = state_counts(Payment)
+    return {
+        "決済": sum(states.values()),
+        "未送信イベント": Outbox.objects.filter(sent=None).count(),
+        **states,
+    }
+
+
+@route("GET", "internal")
+def db_rows(r, table):
+    from shared.observations import model_page
+    from shared.outbox import Outbox, Receipt
+
+    return model_page(
+        r,
+        table,
+        {
+            "core_payment": (Payment, "id state amount scenario", "id"),
+            "core_outbox": (Outbox, "id sent", "-id"),
+            "core_receipt": (Receipt, "id", "id"),
+        },
+    )
+
+
+routes = [
+    path("internal/db-status", db_status),
+    path("internal/db-rows/<slug:table>", db_rows),
+    path("internal/pay", process),
+    path("payments", payments),
+]

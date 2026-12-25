@@ -2,7 +2,7 @@
 <style>{% include "shop.css" %}textarea,pre{width:100%;padding:18px;border:1px solid #dce3e7;border-radius:8px;background:white;font:15px/1.6 monospace;overflow:auto}</style>
 <main class="wrap stack"><a href="/">← 商品一覧</a><h1>GraphQL</h1>
 <p>ログイン中のユーザーで照会します。注文と配送の例は <code>{ orders { id state shipping } }</code> です。</p>
-<textarea rows="6" id="query">{ products { id name price available } }</textarea>
+<textarea rows="6" id="query">{ products { id name price availableQuantity } }</textarea>
 <button id="run">実行</button><pre id="output" aria-live="polite"></pre></main>
 <script>document.querySelector('#run').onclick=async()=>{
 const headers={'Content-Type':'application/json'}

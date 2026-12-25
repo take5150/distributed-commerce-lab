@@ -65,7 +65,28 @@ def addresses(r, pk=None):
     return {"id": row.id, "address": text}
 
 
+@route("GET", "internal")
+def db_status(r):
+    return {"ユーザー": User.objects.count(), "配送先": Address.objects.count()}
+
+
+@route("GET", "internal")
+def db_rows(r, table):
+    from shared.observations import model_page
+
+    return model_page(
+        r,
+        table,
+        {
+            "auth_user": (User, "id is_staff is_active date_joined last_login", "-id"),
+            "core_address": (Address, "id owner_id", "-id"),
+        },
+    )
+
+
 routes = [path(action, account, {"action": action}) for action in ("login", "register")] + [
+    path("internal/db-status", db_status),
+    path("internal/db-rows/<slug:table>", db_rows),
     path("me", me),
     path("addresses", addresses),
     path("addresses/<int:pk>", addresses),

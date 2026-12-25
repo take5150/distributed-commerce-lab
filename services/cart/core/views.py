@@ -1,3 +1,4 @@
+from django.http import Http404
 from typing import cast
 import os
 import redis
@@ -38,4 +39,41 @@ def cart(r):
     }
 
 
-routes = [path("cart", cart)]
+@route("GET", "internal")
+def db_status(r):
+    info = cast(dict, db.info("memory"))
+    return {
+        "キー総数": db.dbsize(),
+        "使用メモリ (KiB)": info["used_memory"] // 1024,
+        "設定 TTL (秒)": ttl,
+    }
+
+
+@route("GET", "internal")
+def db_rows(r, table):
+    from collections.abc import Iterator
+    from shared.observations import page_offset, table_page, PAGE_SIZE
+
+    if table != "carts":
+        raise Http404
+    start = page_offset(r)
+    keys = sorted(set(cast(Iterator[str], db.scan_iter(match="cart:*"))))[
+        start : start + PAGE_SIZE + 1
+    ]
+    pipe = db.pipeline(transaction=False)
+    for key in keys:
+        pipe.hgetall(key)
+        pipe.ttl(key)
+    results = pipe.execute()
+    rows = (
+        {"key": key, "ttl": ttl_left, "items": items}
+        for key, items, ttl_left in zip(keys, results[::2], results[1::2])
+    )
+    return table_page(["key", "ttl", "items"], rows)
+
+
+routes = [
+    path("internal/db-status", db_status),
+    path("internal/db-rows/<slug:table>", db_rows),
+    path("cart", cart),
+]

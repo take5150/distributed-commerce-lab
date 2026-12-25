@@ -4,7 +4,11 @@ from django.http import HttpResponse, JsonResponse
 from django.urls import path
 from django.shortcuts import render
 from strawberry.django.views import GraphQLView
-from shared.http import identity, PermissionDenied
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_GET
+from shared.observations import page_offset, PAGE_SIZE
+from shared.http import identity, PermissionDenied, call, Unavailable, ValidationError
+from .dependencies import optional_read, remaining_time
 from .schema import schema
 
 allowed = {
@@ -36,22 +40,31 @@ def proxy(r, service, url):
         for k in ("Authorization", "Idempotency-Key", "Content-Type")
         if k in r.headers
     }
-    try:
-        res = requests.request(
+
+    def fetch(timeout):
+        return requests.request(
             r.method,
             f"http://{service}:8000/{url}",
             params=r.GET.urlencode(),
             headers=headers,
             data=r.body,
-            timeout=10,
+            timeout=timeout,
             allow_redirects=False,
         )
+
+    try:
+        if r.method == "GET" and service in ("inventory", "shipping") and url != "shipments/manage":
+            res = optional_read(service, lambda deadline: fetch(remaining_time(deadline)))
+            if res is None:
+                raise Unavailable()
+        else:
+            res = fetch(10)
         return HttpResponse(
             res.content,
             status=res.status_code,
             content_type=res.headers.get("Content-Type", "application/json"),
         )
-    except requests.RequestException:
+    except (requests.RequestException, Unavailable):
         return JsonResponse({"detail": "サービスに接続できません"}, status=503)
 
 
@@ -64,7 +77,80 @@ def graphql(request):
     return query_view(request)
 
 
+delivery_tables = {"core_outbox": "送信記録", "core_receipt": "受信記録"}
+
+
+def postgres(service, tables):
+    return dict(
+        service=service, engine="PostgreSQL", name=f"{service}-pg / {service}", tables=tables
+    )
+
+
+stores = {
+    "user": postgres("user", {"auth_user": "ユーザー", "core_address": "配送先"}),
+    "product": dict(
+        service="product",
+        engine="MongoDB",
+        name="mongo / catalog",
+        tables={"products": "商品原本", "categories": "カテゴリ"},
+    ),
+    "objects": dict(
+        service="product",
+        engine="S3",
+        name="objects / lab-products",
+        tables={"objects": "商品画像"},
+    ),
+    "cart": dict(
+        service="cart", engine="Redis", name="redis", tables={"carts": "カート（cart:*）"}
+    ),
+    "inventory": postgres(
+        "inventory", {"core_stock": "在庫", "core_reservation": "引当", **delivery_tables}
+    ),
+    "order": postgres("order", {"core_order": "注文", **delivery_tables}),
+    "payment": postgres("payment", {"core_payment": "模擬決済", **delivery_tables}),
+    "shipping": dict(
+        service="shipping", engine="DynamoDB", name="dynamo", tables={"shipments": "配送・履歴"}
+    ),
+    "search": dict(
+        service="search", engine="OpenSearch", name="opensearch", tables={"products": "商品検索"}
+    ),
+}
+
+
+@never_cache
+@require_GET
+def db_status(request, store=None, table=None):
+    try:
+        actor = identity(request)
+    except PermissionDenied:
+        return JsonResponse({"detail": "ログインしてください"}, status=401)
+    if not actor.get("admin"):
+        return JsonResponse({"detail": "管理者権限が必要です"}, status=403)
+    if store is None:
+        return JsonResponse({"stores": stores, "pageSize": PAGE_SIZE})
+    if store not in stores:
+        return HttpResponse(status=404)
+    source = stores[store]
+    if table is not None:
+        if table not in source["tables"]:
+            return HttpResponse(status=404)
+        try:
+            page = page_offset(request) // PAGE_SIZE + 1
+        except ValidationError:
+            return JsonResponse({"detail": "ページ番号が不正です"}, status=400)
+        endpoint = f"internal/db-rows/{table}?page={page}"
+    else:
+        endpoint = "internal/image-status" if store == "objects" else "internal/db-status"
+    try:
+        return JsonResponse(call(source["service"], endpoint, timeout=5))
+    except (Unavailable, ValidationError):
+        return JsonResponse({"detail": "データを取得できません"}, status=503)
+
+
 routes = [
+    path("api/db-catalog", db_status),
+    path("api/db-rows/<slug:store>/<slug:table>", db_status),
+    path("api/db-status/<str:store>", db_status),
     path("api/<str:service>/<path:url>", proxy),
     path("graphql", graphql),
     path("", lambda r: render(r, "index.html")),

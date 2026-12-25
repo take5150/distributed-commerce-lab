@@ -1330,6 +1330,62 @@
         ]
       }
     },
+    "/shipping/shipments/manage": {
+      "get": {
+        "summary": "発送待ち・配達待ち一覧（管理者）",
+        "security": [
+          {
+            "jwt": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "全購入者の配送を状態別に更新日時の古い順で返す",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "id",
+                      "status",
+                      "at"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "REGISTERED",
+                          "SHIPPED"
+                        ]
+                      },
+                      "at": {
+                        "type": "string",
+                        "format": "date-time"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "認証失敗"
+          },
+          "403": {
+            "description": "権限不足"
+          },
+          "503": {
+            "description": "依存先停止"
+          }
+        }
+      }
+    },
     "/shipping/shipments/{id}": {
       "get": {
         "summary": "配送履歴",
@@ -1497,6 +1553,204 @@
             }
           }
         ]
+      }
+    },
+    "/db-status/{store}": {
+      "get": {
+        "summary": "管理者用ストア集計",
+        "security": [
+          {
+            "jwt": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "user",
+                "inventory",
+                "order",
+                "payment",
+                "cart",
+                "shipping",
+                "product",
+                "search",
+                "objects"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "指標名と集計値",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未認証"
+          },
+          "403": {
+            "description": "権限不足"
+          },
+          "404": {
+            "description": "対象なし"
+          },
+          "503": {
+            "description": "集計取得失敗"
+          }
+        }
+      }
+    },
+    "/db-catalog": {
+      "get": {
+        "summary": "管理者用DB一覧",
+        "security": [
+          {
+            "jwt": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "管理者用DB一覧",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "stores": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "object"
+                      }
+                    },
+                    "pageSize": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未認証"
+          },
+          "403": {
+            "description": "権限不足"
+          },
+          "404": {
+            "description": "対象なし"
+          },
+          "503": {
+            "description": "集計取得失敗"
+          }
+        }
+      }
+    },
+    "/db-rows/{store}/{table}": {
+      "get": {
+        "summary": "管理者用データ閲覧",
+        "security": [
+          {
+            "jwt": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "user",
+                "inventory",
+                "order",
+                "payment",
+                "cart",
+                "shipping",
+                "product",
+                "search",
+                "objects"
+              ]
+            }
+          },
+          {
+            "in": "path",
+            "name": "table",
+            "required": true,
+            "description": "db-catalog が返す対象ストアの tables のキー",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 99999,
+              "default": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "管理者用データ閲覧",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "columns": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "rows": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "more": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未認証"
+          },
+          "403": {
+            "description": "権限不足"
+          },
+          "404": {
+            "description": "対象なし"
+          },
+          "503": {
+            "description": "集計取得失敗"
+          },
+          "400": {
+            "description": "ページ番号が不正"
+          }
+        }
       }
     }
   }
