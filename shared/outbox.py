@@ -1,8 +1,10 @@
 import logging
 from django.db import models, transaction
+from django.db.models.fields.json import KeyTransform
 from django.utils import timezone
 from .events import event, publish, loop, subscribe
 from .http import messages
+from .observations import PAGE_SIZE, page_offset, table_page
 
 
 class Outbox(models.Model):
@@ -18,6 +20,21 @@ class Receipt(models.Model):
 
     class Meta:
         app_label = "core"
+
+
+def outbox_page(request):
+    start = page_offset(request)
+    columns = ["id", "sent", "event", "event_id", "event_version"]
+    records = (
+        Outbox.objects.order_by("-id")
+        .annotate(
+            event=KeyTransform("event", "body"),
+            event_id=KeyTransform("event_id", "body"),
+            event_version=KeyTransform("version", "body"),
+        )
+        .values(*columns)
+    )
+    return table_page(columns, records[start : start + PAGE_SIZE + 1])
 
 
 def emit(name, data):

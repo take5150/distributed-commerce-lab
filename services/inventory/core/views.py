@@ -52,15 +52,16 @@ def db_status(r):
 @route("GET", "internal")
 def db_rows(r, table):
     from shared.observations import model_page
-    from shared.outbox import Outbox, Receipt
+    from shared.outbox import Receipt, outbox_page
 
+    if table == "core_outbox":
+        return outbox_page(r)
     return model_page(
         r,
         table,
         {
             "core_stock": (Stock, "id available version", "id"),
             "core_reservation": (Reservation, "id state items", "id"),
-            "core_outbox": (Outbox, "id sent", "-id"),
             "core_receipt": (Receipt, "id", "id"),
         },
     )

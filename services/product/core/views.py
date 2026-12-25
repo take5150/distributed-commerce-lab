@@ -84,6 +84,7 @@ def image_status(r):
 @route("GET", "internal")
 def db_rows(r, table):
     from itertools import islice
+    from bson import ObjectId
     from shared.events import aws
     from shared.observations import PAGE_SIZE, page_offset, table_page
     from .images import bucket
@@ -91,18 +92,37 @@ def db_rows(r, table):
     start = page_offset(r)
     if table == "objects":
         pages = aws("s3").get_paginator("list_objects_v2").paginate(Bucket=bucket)
-        objects = (obj for page in pages for obj in page.get("Contents", []))
-        return table_page(["Key", "Size", "LastModified"], islice(objects, start, None))
+        objects = sorted(
+            (obj for page in pages for obj in page.get("Contents", [])),
+            key=lambda obj: (obj["LastModified"], obj["Key"]),
+            reverse=True,
+        )
+        return table_page(
+            ["Key", "Size", "LastModified", "ETag", "StorageClass"],
+            islice(objects, start, None),
+        )
     if table == "products":
         collection = repo.items
-        columns = "id name category price version deleted pending attributes image".split()
+        columns = "_id id name category price version deleted pending attributes image".split()
     elif table == "categories":
         collection = repo.categories
-        columns = ["id", "name"]
+        columns = ["_id", "id", "name"]
     else:
         raise Http404
     records = collection.find({}, dict.fromkeys(columns, 1)).sort("_id", -1)
-    return table_page(columns, records.skip(start).limit(PAGE_SIZE + 1))
+
+    def row(doc):
+        key = doc["_id"]
+        return {
+            **doc,
+            "_id": str(key),
+            "created": key.generation_time if isinstance(key, ObjectId) else None,
+        }
+
+    return table_page(
+        ["created", *columns],
+        (row(doc) for doc in records.skip(start).limit(PAGE_SIZE + 1)),
+    )
 
 
 routes = [

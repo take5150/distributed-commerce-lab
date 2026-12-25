@@ -69,24 +69,63 @@ def db_status(r):
 @route("GET", "internal")
 def db_rows(r, table):
     from itertools import islice
+    import json
     from shared.observations import page_offset, table_page
 
     if table != store.table:
         raise Http404
     start = page_offset(r)
-    columns = ["id", "sk", "status", "version", "at", "owner"]
+    fields = ["id", "sk", "status", "version", "at", "owner", "body"]
+    event_fields = {"event": str, "event_id": str, "version": int}
+    columns = ["created", *fields[:-1], "event", "event_id", "event_version"]
     pages = (
         aws("dynamodb")
         .get_paginator("scan")
         .paginate(
             TableName=store.table,
-            ProjectionExpression=", ".join("#" + key for key in columns),
-            ExpressionAttributeNames={"#" + key: key for key in columns},
+            ConsistentRead=True,
+            ProjectionExpression=", ".join("#" + key for key in fields),
+            ExpressionAttributeNames={"#" + key: key for key in fields},
             PaginationConfig={"PageSize": 100},
         )
     )
     items = (item for page in pages for item in page["Items"])
-    return table_page(columns, (store.decode(item) for item in islice(items, start, None)))
+
+    def row(item):
+        record = store.decode(item)
+        if record["sk"].startswith("H#"):
+            record["created"] = record.get("at")
+        raw_body = record.pop("body", None)
+        if not isinstance(raw_body, str):
+            return record
+        try:
+            body = json.loads(raw_body)
+        except ValueError:
+            return record
+        if isinstance(body, dict):
+            data = body.get("data")
+            if isinstance(data, dict) and isinstance(data.get("at"), str):
+                record["created"] = data["at"]
+            for field, kind in event_fields.items():
+                value = body.get(field)
+                if type(value) is kind:
+                    record["event_version" if field == "version" else field] = value
+        return record
+
+    rows = [row(item) for item in items]
+    registered = {record["id"]: record.get("at") for record in rows if record["sk"] == "H#0001"}
+    for record in rows:
+        if record["sk"] == "META":
+            record["created"] = registered.get(record["id"])
+    rows.sort(
+        key=lambda record: (
+            record.get("at") or record.get("created") or "",
+            record["id"],
+            record["sk"],
+        ),
+        reverse=True,
+    )
+    return table_page(columns, islice(rows, start, None))
 
 
 routes = [

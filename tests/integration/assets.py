@@ -32,8 +32,24 @@ files = {"file": ("test.png", png, "image/png")}
 assert requests.post(image_url, headers=other, files=files).status_code == 403
 res = requests.post(image_url, headers=h, files=files)
 res.raise_for_status()
-asset = base + "product/images/" + res.json()["image"]
+image_key = res.json()["image"]
+asset = base + "product/images/" + image_key
 assert requests.get(asset).content == png
+page = 1
+while True:
+    response = requests.get(
+        base + "db-rows/objects/objects", params={"page": page}, headers=h, timeout=8
+    )
+    response.raise_for_status()
+    data = response.json()
+    image = next((row for row in data["rows"] if row["Key"] == image_key), None)
+    if image:
+        assert image["Size"] == len(png)
+        assert image["ETag"]
+        assert image["StorageClass"] == "STANDARD"
+        break
+    assert data["more"], image_key
+    page += 1
 assert requests.delete(image_url, headers=h).ok
 assert requests.get(asset).status_code == 404
 requests.post(base + "inventory/stock", headers=h, json=dict(id=pk, quantity=1)).raise_for_status()

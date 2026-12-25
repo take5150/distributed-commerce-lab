@@ -74,7 +74,7 @@ function dbExplorer(root,groups,source,table,size){
  <h1>${source.tables[table]}</h1><small>${source.name} / ${table}</small>
  <div class="db-tools"><input type="search" aria-label="このページ内を検索" placeholder="このページ内を検索">
  <button data-reload>再取得</button></div>
- <p class="muted">列名でページ内を並べ替え、行を選択すると詳細を表示します。個人情報など一部の列は非表示です。</p>
+ <p class="muted">日時が分かる行は新しい順に表示します。表の日時は日本時間です。行を選ぶと保存データの詳細を確認できます。</p>
  <div class="db-data"></div>
  <div class="db-tools"><button class="light" data-prev>前へ</button><span role="status"></span>
  <button class="light" data-next>次へ</button></div>
@@ -82,25 +82,28 @@ function dbExplorer(root,groups,source,table,size){
  const find=selector=>root.querySelector(selector)
  const data=find('.db-data'),detail=find('.db-detail'),search=find('input')
  const prev=find('[data-prev]'),next=find('[data-next]'),reload=find('[data-reload]'),status=find('[role=status]')
- let page=1,result,sortKey,direction=1
+ let page=1,result
+ const dateLabels={created:'作成日時',updated:'更新日時',date_joined:'登録日時',
+  last_login:'最終ログイン日時',sent:'送信日時',LastModified:'最終更新日時',at:'配送状態の記録日時'}
+ const dateFormat=new Intl.DateTimeFormat('ja-JP',{
+  timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit',
+  hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'
+ })
  const value=v=>v==null?'NULL':typeof v==='object'?JSON.stringify(v):String(v)
+ const cell=(key,v)=>Object.hasOwn(dateLabels,key)&&typeof v==='string'&&!Number.isNaN(Date.parse(v))
+  ?dateFormat.format(new Date(v)):value(v)
  function draw(){
   const {columns,rows}=result
   const query=search.value.trim().toLowerCase()
-  const shown=rows.filter(row=>columns.some(k=>value(row[k]).toLowerCase().includes(query)))
-  if(sortKey)shown.sort((a,b)=>direction*value(a[sortKey]).localeCompare(value(b[sortKey]),'ja',{numeric:true}))
+  const shown=rows.filter(row=>columns.some(k=>
+   value(row[k]).toLowerCase().includes(query)||cell(k,row[k]).toLowerCase().includes(query)))
   status.textContent=`${page} ページ　${shown.length} / ${rows.length} 件`
   detail.replaceChildren()
   data.innerHTML=`<table><thead><tr><th scope="col">#</th>${columns.map(k=>
-   `<th scope="col" aria-sort="${sortKey===k?(direction===1?'ascending':'descending'):'none'}"><button>${esc(k)} ${sortKey===k?(direction===1?'↑':'↓'):'↕'}</button></th>`).join('')}</tr></thead>
+   `<th scope="col">${esc(dateLabels[k]??k)}</th>`).join('')}</tr></thead>
    <tbody>${shown.map((row,i)=>`<tr><td><button aria-label="${i+1}行目を表示">${(page-1)*size+i+1}</button></td>
-   ${columns.map(k=>`<td>${esc(value(row[k]))}</td>`).join('')}</tr>`).join('')}</tbody></table>
+   ${columns.map(k=>`<td>${esc(cell(k,row[k]))}</td>`).join('')}</tr>`).join('')}</tbody></table>
    ${shown.length?'':`<p>${rows.length?'一致する行がありません':'データがありません'}</p>`}`
-  data.querySelectorAll('thead button').forEach((button,i)=>button.onclick=()=>{
-   direction=sortKey===columns[i]?-direction:1
-   sortKey=columns[i]
-   draw()
-  })
   data.querySelectorAll('tbody tr').forEach((tr,i)=>tr.onclick=()=>{
    data.querySelector('.selected')?.classList.remove('selected')
    tr.classList.add('selected')
@@ -129,7 +132,7 @@ function dbExplorer(root,groups,source,table,size){
  search.oninput=draw
  prev.onclick=()=>{page--;loadPage()}
  next.onclick=()=>{page++;loadPage()}
- reload.onclick=loadPage
+ reload.onclick=()=>{page=1;loadPage()}
  loadPage()
 }
 {% endverbatim %}

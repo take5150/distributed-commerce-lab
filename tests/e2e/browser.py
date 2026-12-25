@@ -1,7 +1,9 @@
 from playwright.sync_api import sync_playwright
 import base64
+import json
 import os
 import uuid
+from datetime import datetime, timedelta, timezone
 
 
 image = {
@@ -236,13 +238,26 @@ def check_manual_shipping(browser, buyer):
         admin.locator(".db-data tbody tr", has_text=order_id).click()
         assert order_id in admin.inner_text(".db-detail")
         assert "架空の住所" not in admin.inner_text(".db-detail")
-        admin.locator(".db-data th", has_text="total").locator("button").click()
-        admin.locator('th[aria-sort="ascending"]').wait_for()
+        admin.get_by_role("columnheader", name="作成日時").wait_for()
+        assert admin.locator(".db-data tbody tr").count() == 1
         admin.set_viewport_size({"width": 375, "height": 810})
         assert admin.evaluate("document.documentElement.scrollWidth<=innerWidth")
         admin.locator(".db-layout summary", has_text="product").click()
         admin.locator('[href="#databases/product/products"]').click()
         admin.locator(".db-data th", has_text="category").wait_for()
+        admin.get_by_role("columnheader", name="_id", exact=True).wait_for()
+        admin.get_by_role("columnheader", name="作成日時").wait_for()
+        first_product = admin.locator(".db-data tbody tr").first
+        first_product.click()
+        product_row = json.loads(admin.inner_text(".db-detail pre"))
+        created = datetime.fromisoformat(product_row["created"])
+        displayed = created.astimezone(timezone(timedelta(hours=9))).strftime("%Y/%m/%d %H:%M:%S")
+        assert first_product.get_by_role("cell").nth(1).inner_text() == displayed
+        if admin.locator("[data-next]").is_enabled():
+            admin.locator("[data-next]").click()
+            admin.get_by_role("status").filter(has_text="2 ページ").wait_for()
+            admin.get_by_role("button", name="再取得").click()
+            admin.get_by_role("status").filter(has_text="1 ページ").wait_for()
         admin.locator(".db-back").click()
         admin.locator(".db-summary", has_text="取得成功 9 / 9").wait_for()
         admin.route("**/api/db-status/cart", lambda route: route.fulfill(status=503))

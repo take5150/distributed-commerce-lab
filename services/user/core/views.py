@@ -78,7 +78,11 @@ def db_rows(r, table):
         r,
         table,
         {
-            "auth_user": (User, "id is_staff is_active date_joined last_login", "-id"),
+            "auth_user": (
+                User,
+                "id is_staff is_superuser is_active date_joined last_login",
+                "-date_joined -id",
+            ),
             "core_address": (Address, "id owner_id", "-id"),
         },
     )
