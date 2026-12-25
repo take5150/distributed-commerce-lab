@@ -1,0 +1,10 @@
+syntax = "proto3";
+package commerce.v1;
+service Inventory {
+ rpc Change(ChangeRequest) returns (Status);
+ rpc Get(Lookup) returns (Stocks);
+}
+message ChangeRequest {string action=1; string id=2; map<string,int32> items=3;}
+message Status {string state=1;}
+message Lookup {repeated string ids=1;}
+message Stocks {map<string,int32> available=1;}

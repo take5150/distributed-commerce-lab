@@ -1,0 +1,14 @@
+[tool.ruff]
+line-length=100
+exclude=["**/migrations","*_pb2*.py"]
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE="config.settings"
+python_files=["test_*.py"]
+[tool.mypy]
+ignore_missing_imports=true
+check_untyped_defs=true
+exclude="migrations|_pb2|.venv"
+
+[[tool.mypy.overrides]]
+module = ["requests.*"]
+ignore_missing_imports = true

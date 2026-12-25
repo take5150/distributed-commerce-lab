@@ -1,0 +1,54 @@
+from pymongo.database import Database
+from typing import Any
+from shared.trace import carrier
+import os
+import re
+from pymongo import MongoClient, ReturnDocument
+from rest_framework.exceptions import NotFound
+from shared.http import new_id
+
+db: Database[dict[str, Any]] = MongoClient(
+    os.environ["MONGO_URL"], serverSelectionTimeoutMS=2000
+).catalog
+items = db.products
+categories = db.categories
+
+
+def init():
+    items.create_index([("category", 1), ("price", 1)])
+    items.create_index("id", unique=True)
+    categories.create_index("name", unique=True)
+
+
+def find(q="", category="", ids=""):
+    query: dict[str, Any] = {"deleted": {"$ne": True}}
+    if q:
+        query["name"] = {"$regex": re.escape(q), "$options": "i"}
+    if category:
+        query["category"] = category
+    if ids:
+        query["id"] = {"$in": ids.split(",")}
+    return list(items.find(query, {"_id": 0, "pending": 0, "trace": 0}).sort("name", 1).limit(200))
+
+
+def get(pk):
+    doc = items.find_one({"id": pk}, {"_id": 0, "pending": 0, "trace": 0})
+    if not doc or doc.get("deleted"):
+        raise NotFound()
+    return doc
+
+
+def save(data, pk=None):
+    if pk:
+        get(pk)
+    if "category" in data:
+        categories.update_one(
+            {"name": data["category"]}, {"$setOnInsert": {"id": new_id()}}, upsert=True
+        )
+    return items.find_one_and_update(
+        {"id": pk or new_id()},
+        {"$set": {**data, "pending": True, "trace": carrier()}, "$inc": {"version": 1}},
+        upsert=not pk,
+        return_document=ReturnDocument.AFTER,
+        projection={"_id": 0, "pending": 0, "trace": 0},
+    )

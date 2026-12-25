@@ -1,0 +1,188 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": [
+    "version",
+    "event",
+    "event_id",
+    "data",
+    "trace"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "event": {
+      "enum": [
+        "ProductUpdated",
+        "OrderCreated",
+        "StockHeld",
+        "StockRejected",
+        "PaymentSucceeded",
+        "PaymentFailed",
+        "PaymentCancelled",
+        "StockReleased",
+        "StockCommitted",
+        "OrderConfirmed",
+        "OrderCancelled",
+        "ShippingRegistered",
+        "ShippingStarted",
+        "ShippingDelivered"
+      ]
+    },
+    "event_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "data": {
+      "type": "object",
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "trace": {
+      "type": "object"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "event": {
+            "enum": [
+              "ProductUpdated"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "required": [
+              "version",
+              "name",
+              "price",
+              "category",
+              "attributes"
+            ],
+            "properties": {
+              "version": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "price": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "attributes": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event": {
+            "enum": [
+              "OrderCreated",
+              "OrderConfirmed",
+              "OrderCancelled",
+              "StockHeld",
+              "StockRejected",
+              "StockCommitted",
+              "StockReleased",
+              "PaymentSucceeded",
+              "PaymentFailed"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "required": [
+              "total",
+              "owner",
+              "mode",
+              "scenario",
+              "items"
+            ],
+            "properties": {
+              "total": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "mode": {
+                "enum": [
+                  "orchestration",
+                  "choreography"
+                ]
+              },
+              "scenario": {
+                "enum": [
+                  "success",
+                  "failure",
+                  "timeout"
+                ]
+              },
+              "items": {
+                "type": "object",
+                "minProperties": 1,
+                "additionalProperties": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event": {
+            "enum": [
+              "ShippingRegistered",
+              "ShippingStarted",
+              "ShippingDelivered"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "required": [
+              "version",
+              "at",
+              "status"
+            ],
+            "properties": {
+              "version": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "status": {
+                "enum": [
+                  "REGISTERED",
+                  "SHIPPED",
+                  "DELIVERED"
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

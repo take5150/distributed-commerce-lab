@@ -1,0 +1,1503 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Distributed Commerce Lab 公開API",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "/api"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "jwt": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "schemas": {
+      "Account": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "username",
+          "password"
+        ]
+      },
+      "Address": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "address"
+        ]
+      },
+      "Profile": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ]
+      },
+      "Product": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "price": {
+            "type": "integer"
+          },
+          "category": {
+            "type": "string"
+          },
+          "attributes": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "price",
+          "category"
+        ]
+      },
+      "Category": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "Cart": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "quantity"
+        ]
+      },
+      "CartDelete": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        }
+      },
+      "Order": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          },
+          "address": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "orchestration",
+              "choreography"
+            ]
+          },
+          "scenario": {
+            "type": "string",
+            "enum": [
+              "success",
+              "failure",
+              "timeout"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "address"
+        ]
+      },
+      "Stock": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "integer"
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "quantity"
+        ]
+      },
+      "Shipment": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "SHIPPED",
+              "DELIVERED"
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ]
+      }
+    }
+  },
+  "paths": {
+    "/user/register": {
+      "post": {
+        "summary": "登録",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "成功"
+          },
+          "400": {
+            "description": "入力不正または業務上の競合"
+          },
+          "403": {
+            "description": "権限不足"
+          },
+          "404": {
+            "description": "対象なし"
+          },
+          "503": {
+            "description": "依存先停止"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Account"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/user/login": {
+      "post": {
+        "summary": "認証",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "成功"
+          },
+          "400": {
+            "description": "入力不正または業務上の競合"
+          },
+          "403": {
+            "description": "権限不足"
+          },
+          "404": {
+            "description": "対象なし"
+          },
+          "503": {
+            "description": "依存先停止"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Account"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/user/me": {
+      "get": {
+        "summary": "本人照会",
+        "security": [
+          {
+            "jwt": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功"
+          },
+          "400": {
+            "description": "入力不正または業務上の競合"
+          },
+          "403": {
+            "description": "権限不足"
+          },
+          "404": {
+            "description": "対象なし"
+          },
+          "503": {
+            "description": "依存先停止"
+          }
+        }
+      },
+      "patch": {
+        "summary": "メール変更",
+        "security": [
+          {
+            "jwt": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功"
+          },
+          "400": {
+            "description": "入力不正または業務上の競合"
+          },
+          "403": {
+            "description": "権限不足"
+          },
+          "404": {
+            "description": "対象なし"
+          },
+          "503": {
+            "description": "依存先停止"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Profile"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/user/addresses": {
+      "get": {
+        "summary": "配送先一覧",
+        "security": [
+          {
+            "jwt": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功"
+          },
+          "400": {
+            "description": "入力不正または業務上の競合"
+          },
+          "403": {
+            "description": "権限不足"
+          },
+          "404": {
+            "description": "対象なし"
+          },
+          "503": {
+            "description": "依存先停止"
+          }
+        }
+      },
+      "post": {
+        "summary": "配送先追加",
+        "security": [
+          {
+            "jwt": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功"
+          },
+          "400": {
+            "description": "入力不正または業務上の競合"
+          },
+          "403": {
+            "description": "権限不足"
+          },
+          "404": {
+            "description": "対象なし"
+          },
+          "503": {
+            "description": "依存先停止"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Address"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/user/addresses/{id}": {
+      "get": {
+        "summary": "配送先詳細",
+        "security": [
+          {
+            "jwt": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功"
+          },
+          "400": {
+            "description": "入力不正または業務上の競合"
+          },
+          "403": {
+            "description": "権限不足"
+          },
+          "404": {
+            "description": "対象なし"
+          },
+          "503": {
+            "description": "依存先停止"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "patch": {
+        "summary": "住所変更",
+        "security": [
+          {
+            "jwt": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功"
+          },
+          "400": {
+            "description": "入力不正または業務上の競合"
+          },
+          "403": {
+            "description": "権限不足"
+          },
+          "404": {
+            "description": "対象なし"
+          },
+          "503": {
+            "description": "依存先停止"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Address"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "配送先削除",
+        "security": [
+          {
+            "jwt": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功"
+          },
+          "400": {
+            "description": "入力不正または業務上の競合"
+          },
+          "403": {
+            "description": "権限不足"
+          },
+          "404": {
+            "description": "対象なし"
+          },
+          "503": {
+            "description": "依存先停止"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/product/products": {
+      "get": {
+        "summary": "商品一覧",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "成功"
+          },
+          "400": {
+            "description": "入力不正または業務上の競合"
+          },
+          "403": {
+            "description": "権限不足"
+          },
+          "404": {
+            "description": "対象なし"
+          },
+          "503": {
+            "description": "依存先停止"
+          }
+        },
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "post": {
+        "summary": "商品登録（管理者）",
+        "security": [
+          {
+            "jwt": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功"
+          },
+          "400": {
+            "description": "入力不正または業務上の競合"
+          },
+          "403": {
+            "description": "権限不足"
+          },
+          "404": {
+            "description": "対象なし"
+          },
+          "503": {
+            "description": "依存先停止"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Product"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/product/products/{id}": {
+      "get": {
+        "summary": "商品詳細",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "成功"
+          },
+          "400": {
+            "description": "入力不正または業務上の競合"
+          },
+          "403": {
+            "description": "権限不足"
+          },
+          "404": {
+            "description": "対象なし"
+          },
+          "503": {
+            "description": "依存先停止"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "patch": {
+        "summary": "商品更新（管理者）",
+        "security": [
+          {
+            "jwt": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功"
+          },
+          "400": {
+            "description": "入力不正または業務上の競合"
+          },
+          "403": {
+            "description": "権限不足"
+          },
+          "404": {
+            "description": "対象なし"
+          },
+          "503": {
+            "description": "依存先停止"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "price": {
+                    "type": "integer"
+                  },
+                  "category": {
+                    "type": "string"
+                  },
+                  "attributes": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "商品削除（管理者）",
+        "security": [
+          {
+            "jwt": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功"
+          },
+          "400": {
+            "description": "入力不正または業務上の競合"
+          },
+          "403": {
+            "description": "権限不足"
+          },
+          "404": {
+            "description": "対象なし"
+          },
+          "503": {
+            "description": "依存先停止"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/product/categories": {
+      "get": {
+        "summary": "カテゴリ一覧",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "成功"
+          },
+          "400": {
+            "description": "入力不正または業務上の競合"
+          },
+          "403": {
+            "description": "権限不足"
+          },
+          "404": {
+            "description": "対象なし"
+          },
+          "503": {
+            "description": "依存先停止"
+          }
+        }
+      },
+      "post": {
+        "summary": "カテゴリ追加（管理者）",
+        "security": [
+          {
+            "jwt": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功"
+          },
+          "400": {
+            "description": "入力不正または業務上の競合"
+          },
+          "403": {
+            "description": "権限不足"
+          },
+          "404": {
+            "description": "対象なし"
+          },
+          "503": {
+            "description": "依存先停止"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Category"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "カテゴリ削除（管理者）",
+        "security": [
+          {
+            "jwt": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功"
+          },
+          "400": {
+            "description": "入力不正または業務上の競合"
+          },
+          "403": {
+            "description": "権限不足"
+          },
+          "404": {
+            "description": "対象なし"
+          },
+          "503": {
+            "description": "依存先停止"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Category"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/product/products/{id}/image": {
+      "post": {
+        "summary": "画像登録（管理者）",
+        "security": [
+          {
+            "jwt": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功"
+          },
+          "400": {
+            "description": "入力不正または業務上の競合"
+          },
+          "403": {
+            "description": "権限不足"
+          },
+          "404": {
+            "description": "対象なし"
+          },
+          "503": {
+            "description": "依存先停止"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "画像削除（管理者）",
+        "security": [
+          {
+            "jwt": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功"
+          },
+          "400": {
+            "description": "入力不正または業務上の競合"
+          },
+          "403": {
+            "description": "権限不足"
+          },
+          "404": {
+            "description": "対象なし"
+          },
+          "503": {
+            "description": "依存先停止"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/product/images/{id}": {
+      "get": {
+        "summary": "画像取得",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "成功"
+          },
+          "400": {
+            "description": "入力不正または業務上の競合"
+          },
+          "403": {
+            "description": "権限不足"
+          },
+          "404": {
+            "description": "対象なし"
+          },
+          "503": {
+            "description": "依存先停止"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/cart/cart": {
+      "get": {
+        "summary": "カート取得",
+        "security": [
+          {
+            "jwt": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功"
+          },
+          "400": {
+            "description": "入力不正または業務上の競合"
+          },
+          "403": {
+            "description": "権限不足"
+          },
+          "404": {
+            "description": "対象なし"
+          },
+          "503": {
+            "description": "依存先停止"
+          }
+        }
+      },
+      "post": {
+        "summary": "追加",
+        "security": [
+          {
+            "jwt": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功"
+          },
+          "400": {
+            "description": "入力不正または業務上の競合"
+          },
+          "403": {
+            "description": "権限不足"
+          },
+          "404": {
+            "description": "対象なし"
+          },
+          "503": {
+            "description": "依存先停止"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Cart"
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "数量変更",
+        "security": [
+          {
+            "jwt": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功"
+          },
+          "400": {
+            "description": "入力不正または業務上の競合"
+          },
+          "403": {
+            "description": "権限不足"
+          },
+          "404": {
+            "description": "対象なし"
+          },
+          "503": {
+            "description": "依存先停止"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Cart"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "個別または全削除",
+        "security": [
+          {
+            "jwt": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功"
+          },
+          "400": {
+            "description": "入力不正または業務上の競合"
+          },
+          "403": {
+            "description": "権限不足"
+          },
+          "404": {
+            "description": "対象なし"
+          },
+          "503": {
+            "description": "依存先停止"
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CartDelete"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/order/orders": {
+      "get": {
+        "summary": "注文履歴",
+        "security": [
+          {
+            "jwt": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功"
+          },
+          "400": {
+            "description": "入力不正または業務上の競合"
+          },
+          "403": {
+            "description": "権限不足"
+          },
+          "404": {
+            "description": "対象なし"
+          },
+          "503": {
+            "description": "依存先停止"
+          }
+        }
+      },
+      "post": {
+        "summary": "注文登録",
+        "security": [
+          {
+            "jwt": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功"
+          },
+          "400": {
+            "description": "入力不正または業務上の競合"
+          },
+          "403": {
+            "description": "権限不足"
+          },
+          "404": {
+            "description": "対象なし"
+          },
+          "503": {
+            "description": "依存先停止"
+          }
+        },
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Order"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/order/orders/{id}": {
+      "get": {
+        "summary": "注文詳細",
+        "security": [
+          {
+            "jwt": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功"
+          },
+          "400": {
+            "description": "入力不正または業務上の競合"
+          },
+          "403": {
+            "description": "権限不足"
+          },
+          "404": {
+            "description": "対象なし"
+          },
+          "503": {
+            "description": "依存先停止"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "delete": {
+        "summary": "注文取消",
+        "security": [
+          {
+            "jwt": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功"
+          },
+          "400": {
+            "description": "入力不正または業務上の競合"
+          },
+          "403": {
+            "description": "権限不足"
+          },
+          "404": {
+            "description": "対象なし"
+          },
+          "503": {
+            "description": "依存先停止"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/inventory/stock": {
+      "get": {
+        "summary": "在庫一覧",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "成功"
+          },
+          "400": {
+            "description": "入力不正または業務上の競合"
+          },
+          "403": {
+            "description": "権限不足"
+          },
+          "404": {
+            "description": "対象なし"
+          },
+          "503": {
+            "description": "依存先停止"
+          }
+        },
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "post": {
+        "summary": "在庫登録（管理者）",
+        "security": [
+          {
+            "jwt": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功"
+          },
+          "400": {
+            "description": "入力不正または業務上の競合"
+          },
+          "403": {
+            "description": "権限不足"
+          },
+          "404": {
+            "description": "対象なし"
+          },
+          "503": {
+            "description": "依存先停止"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Stock"
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "summary": "在庫補充（管理者）",
+        "security": [
+          {
+            "jwt": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功"
+          },
+          "400": {
+            "description": "入力不正または業務上の競合"
+          },
+          "403": {
+            "description": "権限不足"
+          },
+          "404": {
+            "description": "対象なし"
+          },
+          "503": {
+            "description": "依存先停止"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Stock"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/shipping/shipments": {
+      "get": {
+        "summary": "配送一覧",
+        "security": [
+          {
+            "jwt": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功"
+          },
+          "400": {
+            "description": "入力不正または業務上の競合"
+          },
+          "403": {
+            "description": "権限不足"
+          },
+          "404": {
+            "description": "対象なし"
+          },
+          "503": {
+            "description": "依存先停止"
+          }
+        },
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/shipping/shipments/{id}": {
+      "get": {
+        "summary": "配送履歴",
+        "security": [
+          {
+            "jwt": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功"
+          },
+          "400": {
+            "description": "入力不正または業務上の競合"
+          },
+          "403": {
+            "description": "権限不足"
+          },
+          "404": {
+            "description": "対象なし"
+          },
+          "503": {
+            "description": "依存先停止"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "patch": {
+        "summary": "配送更新（管理者）",
+        "security": [
+          {
+            "jwt": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功"
+          },
+          "400": {
+            "description": "入力不正または業務上の競合"
+          },
+          "403": {
+            "description": "権限不足"
+          },
+          "404": {
+            "description": "対象なし"
+          },
+          "503": {
+            "description": "依存先停止"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Shipment"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/payment/payments": {
+      "get": {
+        "summary": "模擬決済一覧（管理者）",
+        "security": [
+          {
+            "jwt": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功"
+          },
+          "400": {
+            "description": "入力不正または業務上の競合"
+          },
+          "403": {
+            "description": "権限不足"
+          },
+          "404": {
+            "description": "対象なし"
+          },
+          "503": {
+            "description": "依存先停止"
+          }
+        }
+      }
+    },
+    "/search/search": {
+      "get": {
+        "summary": "商品検索",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "成功"
+          },
+          "400": {
+            "description": "入力不正または業務上の競合"
+          },
+          "403": {
+            "description": "権限不足"
+          },
+          "404": {
+            "description": "対象なし"
+          },
+          "503": {
+            "description": "依存先停止"
+          }
+        },
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "min",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "max",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "attr.color",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    }
+  }
+}
