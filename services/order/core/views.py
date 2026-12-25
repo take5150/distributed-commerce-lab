@@ -26,6 +26,8 @@ def snapshot(qty):
 
 @route("GET POST")
 def orders(r):
+    """Gateway 経由では /api/order/orders から、このサービスの /orders に届く。"""
+    # @route が転送された JWT を検証し、購入者を r.actor に設定してから本体を呼ぶ。
     owner = r.actor["sub"]
     rows = Order.objects.filter(owner=owner)
     if r.method == "GET":
@@ -36,6 +38,7 @@ def orders(r):
     existing = rows.filter(key=key).values().first()
     if existing:
         return existing
+    # Product API の単価を注文に固定する。検索結果やカートの価格は注文額に使わない。
     items = snapshot(r.data["items"])
     address = r.data["address"].strip()
     mode = r.data.get("mode", "orchestration")
@@ -59,6 +62,7 @@ def orders(r):
             ),
         )
         if created:
+            # 注文の新規作成と OrderCreated の登録を同じトランザクションで確定する。
             begin(order)
     return rows.values().get(pk=order.pk)
 

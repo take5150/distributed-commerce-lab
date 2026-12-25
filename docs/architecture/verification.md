@@ -59,3 +59,10 @@
 - Inventory と Shipping を実際に停止した。Nginx 経由で商品一覧と注文一覧を1リクエストで問い合わせ、GraphQL は各本体と取得不可の値を HTTP 200 で返し、補助情報の REST GET は両方 HTTP 503 を返した。再起動後は GraphQL の補助情報も取得でき、REST も HTTP 200 に戻った。GraphQL の応答時間は停止前123 ms、停止中89 ms、復旧後82 ms（各1回）。
 - 契約チェックは作業ツリーと `HEAD` の比較に成功した。一時コピーで OpenAPI の既存経路削除、protobuf の既存フィールド番号変更、イベント v1 の版番号変更を個別に加え、3件とも拒否されることを確認した。GitHub Actions 上での実行は未確認。
 - `docker compose config -q`、`promtool check config`、Order と Gateway の pytest 計10件、`make check`、`make integration`、`make e2e`（6ケース）、`make browser` が成功。Gateway の pytest で既存の lia 非推奨警告が1件出た。
+
+## 基本シナリオのイベント実装整理（2026-12-25 JST）
+
+- 注文状態と発行イベント、受信イベントと在庫操作の対応をコードで明示した。注文・引当・決済の再試行、配送の条件付き更新、検索の版管理は従来の契約に従う。全14種類のイベントから発行元と受信処理をたどれるようにした。[シーケンス](../sequence/README.md)
+- 更新したイメージをローカル Compose で起動し、`docker compose config -q`、`make check`、`make test`（9サービス計19件）、`make integration`、`make e2e`（2方式×3決済結果の6件）が成功。Gateway の pytest で既存の lia 非推奨警告が1件出た。
+- `make race` では在庫1点への8件の同時注文で、両方式とも配送登録1件、取消7件、在庫残数0を確認した。
+- `make messages` で商品イベントの重複・逆順・削除、処理できないメッセージの DLQ 移動、注文確定イベントの再送で配送登録が重複しないことを確認した。

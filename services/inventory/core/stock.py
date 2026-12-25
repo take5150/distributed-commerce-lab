@@ -4,6 +4,7 @@ from .models import Reservation, Stock
 
 @transaction.atomic
 def change(action, order_id, items):
+    # gRPC とイベント購読で共用する。注文IDごとに引当行をロックして再実行を直列化する。
     row, _ = Reservation.objects.select_for_update().get_or_create(
         id=order_id, defaults={"items": items}
     )
@@ -16,23 +17,27 @@ def change(action, order_id, items):
     if action == "reserve" and row.state == "NEW":
         if not items or any(type(q) is not int or q < 1 for q in items.values()):
             raise ValueError("数量不正")
+        # 複数商品を同じ順にロックし、全明細が揃ったときだけ残数を減らす。
         stocks = list(Stock.objects.select_for_update().filter(pk__in=items).order_by("id"))
-        if len(stocks) != len(items) or any(s.available < items[s.id] for s in stocks):
+        if len(stocks) != len(items) or any(stock.available < items[stock.id] for stock in stocks):
             row.state = "REJECTED"
         else:
-            for s in stocks:
-                s.available -= items[s.id]
-                s.version += 1
-                s.save()
+            for stock in stocks:
+                stock.available -= items[stock.id]
+                stock.version += 1
+                stock.save()
             row.state = "HELD"
     elif action == "release" and row.state in ("NEW", "HELD"):
+        # HELD のときだけ残数を戻す。NEW も RELEASED にして遅れて届く引当を防ぐ。
         if row.state == "HELD":
-            for s in Stock.objects.select_for_update().filter(pk__in=items).order_by("id"):
-                s.available += items[s.id]
-                s.version += 1
-                s.save()
+            stocks_to_return = Stock.objects.select_for_update().filter(pk__in=items).order_by("id")
+            for stock in stocks_to_return:
+                stock.available += items[stock.id]
+                stock.version += 1
+                stock.save()
         row.state = "RELEASED"
     elif action == "commit" and row.state == "HELD":
+        # 引当時に残数を減らしているので、確定時は引当の状態だけを変える。
         row.state = "COMMITTED"
     elif row.state == "NEW":
         raise ValueError("未引当")

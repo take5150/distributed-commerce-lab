@@ -87,6 +87,7 @@ def subscribe(handler):
                 schema.validate(body)
                 with span("consume " + body["event"], body["trace"]):
                     handler(body)
+                # 受信処理が完了してから削除する。例外時は可視性タイムアウト後に再受信できる。
                 sqs.delete_message(QueueUrl=url, ReceiptHandle=row["ReceiptHandle"])
                 messages.labels("processed").inc()
             except Exception:

@@ -24,9 +24,16 @@ allowed = {
 
 
 def proxy(r, service, url):
+    """公開 API のリクエストを、指定されたサービスの HTTP API に中継する。
+
+    Nginx が受けた POST /api/order/orders は Django の URL ルートで
+    service="order" と url="orders" に分かれ、POST http://order:8000/orders に転送される。
+    """
+    # 公開を許可したサービスとルートを照合してから転送先を組み立てる。
     root = url.split("/")[0]
     if root not in allowed.get(service, "").split() or not re.fullmatch(r"[a-zA-Z0-9_/-]+", url):
         return HttpResponse(status=404)
+    # ログイン・登録と公開参照では JWT を省略できる。提示された JWT は公開参照でも検証する。
     if r.headers.get("Authorization") or not (
         root in ("login", "register")
         or (r.method == "GET" and service in ("inventory", "product", "search"))
@@ -35,6 +42,7 @@ def proxy(r, service, url):
             identity(r)
         except PermissionDenied:
             return JsonResponse({"detail": "ログインしてください"}, status=401)
+    # 下流で使うヘッダーだけ渡す。Order は購入者の JWT と冪等キーをここから受け取る。
     headers = {
         k: r.headers[k]
         for k in ("Authorization", "Idempotency-Key", "Content-Type")
@@ -42,6 +50,8 @@ def proxy(r, service, url):
     }
 
     def fetch(timeout):
+        # 元のメソッド、クエリ文字列、本文を引き継いで別の HTTP リクエストを送る。
+        # 本文と Content-Type を維持するので、同じ経路で JSON と画像アップロードを扱える。
         return requests.request(
             r.method,
             f"http://{service}:8000/{url}",
@@ -59,6 +69,7 @@ def proxy(r, service, url):
                 raise Unavailable()
         else:
             res = fetch(10)
+        # 下流のステータスコード、本文、Content-Type をブラウザへの応答に使う。
         return HttpResponse(
             res.content,
             status=res.status_code,

@@ -1,5 +1,28 @@
 # シーケンス
 
+## シナリオをソースから読む
+
+1. [Order の `orders()`](../../services/order/core/views.py) から始める。商品 API から取得した単価を明細に固定し、注文と `OrderCreated` を同じトランザクションで保存する。
+2. [Order の `step()`](../../services/order/core/saga.py) で Orchestration を追う。永続化した段階ごとに Inventory の gRPC と Payment の HTTP を呼び、成功なら確定、失敗なら決済取消と在庫返却へ進む。
+3. Choreography は下表を上からたどる。Inventory の [`change()`](../../services/inventory/core/stock.py) はイベントと gRPC で共用される。Order は在庫の結果通知を受けるまで `CREATED` で待つ。
+4. 各サービスのハンドラーに入る前後の処理は [`shared/outbox.py`](../../shared/outbox.py) と [`shared/events.py`](../../shared/events.py) で確認できる。Outbox を送信し、受信側は処理が終わってから SQS メッセージを削除する。購読先は [LocalStack の初期化](../../infrastructure/localstack/ready.sh) にある。
+
+|イベント|イベントを作る箇所|受信後の処理|
+|---|---|---|
+|`OrderCreated`|[Order `begin()` → `transition()`](../../services/order/core/saga.py)|[Inventory `handle()`](../../services/inventory/core/consumer.py) が Choreography の在庫を引き当てる|
+|`StockHeld`|[Inventory `handle()`](../../services/inventory/core/consumer.py)|[Payment `handle()`](../../services/payment/core/runtime.py) が決済する|
+|`StockRejected`|[Inventory `handle()`](../../services/inventory/core/consumer.py)|[Order `handle()`](../../services/order/core/saga.py) が在庫不足で取り消す|
+|`PaymentSucceeded` / `PaymentFailed`|[Payment `charge()`](../../services/payment/core/views.py)|[Inventory `handle()`](../../services/inventory/core/consumer.py) が Choreography の引当を確定または返却する|
+|`StockCommitted` / `StockReleased`|[Inventory `handle()`](../../services/inventory/core/consumer.py)|[Order `handle()`](../../services/order/core/saga.py) が注文を確定または取り消す|
+|`OrderConfirmed`|[Order `transition()`](../../services/order/core/saga.py)|[Shipping `handle()`](../../services/shipping/core/runtime.py) が配送を登録する|
+|`ShippingRegistered` / `ShippingStarted`|[Shipping `save()`](../../services/shipping/core/store.py)|[Order `handle()`](../../services/order/core/saga.py) が配送登録で `COMPLETED`、発送で `SHIPPING` に進める|
+|`OrderCancelled` / `PaymentCancelled` / `ShippingDelivered`|[Order `transition()`](../../services/order/core/saga.py)、[Payment `void()`](../../services/payment/core/views.py)、[Shipping `save()`](../../services/shipping/core/store.py)|SNS に発行する。購読先は設定されていない|
+|`ProductUpdated`|[Product `flush()`](../../services/product/core/runtime.py)|[Search `project()`](../../services/search/core/index.py) が商品の版を使って検索索引を更新する|
+
+引当前の手動取消は [Order の `detail()`](../../services/order/core/views.py) から [`cancel()`](../../services/order/core/saga.py) に進む。Inventory が `RELEASED` を記録する箇所を確認すると、遅れて引当が実行されても在庫が減らない理由を追える。
+
+注文前の会員登録とカート追加は HTTP で進む。登録は [User の `account()`](../../services/user/core/views.py)、カートへの数量保存は [Cart の `cart()`](../../services/cart/core/views.py) から読める。
+
 ## Orchestration
 
 ```mermaid

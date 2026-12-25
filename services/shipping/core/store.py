@@ -30,9 +30,8 @@ def get(pk):
 
 def save(pk, status, owner):
     old = get(pk)
-    if old and status == "REGISTERED":
-        return old
-    if old and old["status"] == status:
+    # 登録通知の再送で発送済みの配送を巻き戻さない。同じ状態の再指定も既存の行を返す。
+    if old and status in ("REGISTERED", old["status"]):
         return old
     if not old and status != "REGISTERED":
         raise NotFound()
@@ -41,37 +40,35 @@ def save(pk, status, owner):
     version = int(old["version"]) + 1 if old else 1
     now = datetime.now(timezone.utc).isoformat()
     entry = {"id": pk, "status": status, "version": version, "at": now}
-    row = {**entry, "sk": "META", "owner": owner}
-    condition: dict[str, Any] = (
-        {"ConditionExpression": "attribute_not_exists(id)"}
-        if not old
-        else {
+    current = {**entry, "sk": "META", "owner": owner}
+    history_entry = {**entry, "sk": f"H#{version:04}"}
+    # 現在値の版を条件にして、同じ配送への並行更新を検出する。
+    condition: dict[str, Any] = {"ConditionExpression": "attribute_not_exists(id)"}
+    if old:
+        condition = {
             "ConditionExpression": "#v = :prev",
             "ExpressionAttributeNames": {"#v": "version"},
             "ExpressionAttributeValues": encode({":prev": version - 1}),
         }
-    )
-    name = {
+    event_name = {
         "REGISTERED": "ShippingRegistered",
         "SHIPPED": "ShippingStarted",
         "DELIVERED": "ShippingDelivered",
     }[status]
-    pending = {"id": pk, "sk": "OUT#" + str(version), "body": json.dumps(event(name, entry))}
+    pending = {"id": pk, "sk": f"OUT#{version}", "body": json.dumps(event(event_name, entry))}
     client = aws("dynamodb")
     try:
+        # 現在値・履歴・未送信イベントを同じトランザクションで書き込む。
         client.transact_write_items(
             TransactItems=[
-                {"Put": {"TableName": table, "Item": encode(item), **cond}}
-                for item, cond in [
-                    (row, condition),
-                    ({**entry, "sk": f"H#{version:04}"}, {}),
-                    (pending, {}),
-                ]
+                {"Put": {"TableName": table, "Item": encode(current), **condition}},
+                {"Put": {"TableName": table, "Item": encode(history_entry)}},
+                {"Put": {"TableName": table, "Item": encode(pending)}},
             ]
         )
     except client.exceptions.TransactionCanceledException:
         raise ValidationError("配送情報の競合")
-    return row
+    return current
 
 
 def flush():
@@ -84,6 +81,7 @@ def flush():
     while True:
         page = client.scan(**args)
         for row in page["Items"]:
+            # 発行に失敗した場合は未送信行を残し、次の巡回で再試行する。
             publish(json.loads(row["body"]["S"]))
             client.delete_item(TableName=table, Key={k: row[k] for k in ("id", "sk")})
         if "LastEvaluatedKey" not in page:

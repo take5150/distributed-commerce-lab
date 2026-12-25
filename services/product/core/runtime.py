@@ -4,11 +4,14 @@ from shared.trace import span
 
 
 def flush():
-    for doc in repo.items.find({"pending": True}, {"_id": 0, "pending": 0}).limit(50):
-        with span("product outbox", doc.pop("trace", {})):
-            publish(event("ProductUpdated", doc))
+    pending = repo.items.find({"pending": True}, {"_id": 0, "pending": 0}).limit(50)
+    for document in pending:
+        trace = document.pop("trace", {})
+        with span("product outbox", trace):
+            publish(event("ProductUpdated", document))
+        # 発行中に次の版が保存された場合は、その版の pending を残す。
         repo.items.update_one(
-            {"id": doc["id"], "version": doc["version"]}, {"$set": {"pending": False}}
+            {"id": document["id"], "version": document["version"]}, {"$set": {"pending": False}}
         )
 
 

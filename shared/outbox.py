@@ -1,3 +1,4 @@
+import logging
 from django.db import models, transaction
 from django.utils import timezone
 from .events import event, publish, loop, subscribe
@@ -20,6 +21,7 @@ class Receipt(models.Model):
 
 
 def emit(name, data):
+    # 発行元のDBに保存し、送信はコミット後に別ワーカーが行う。
     Outbox.objects.create(body=event(name, data))
 
 
@@ -29,7 +31,7 @@ def flush():
             publish(row.body)
         except Exception:
             messages.labels("retry").inc()
-            __import__("logging").exception("outbox %s", row.pk)
+            logging.exception("outbox %s", row.pk)
             continue
         row.sent = timezone.now()
         row.save(update_fields=["sent"])
@@ -38,10 +40,12 @@ def flush():
 def run(handler):
     @transaction.atomic
     def once(body):
-        if Receipt.objects.get_or_create(id=body["event_id"])[1]:
-            handler(body["event"], body["data"])
-        else:
+        # 受信記録とハンドラーの更新は一緒に確定する。途中で失敗すれば再受信時にやり直せる。
+        _, created = Receipt.objects.get_or_create(id=body["event_id"])
+        if not created:
             messages.labels("duplicate").inc()
+            return
+        handler(body["event"], body["data"])
 
     loop(flush, 0.25)
     subscribe(once)

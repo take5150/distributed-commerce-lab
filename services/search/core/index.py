@@ -27,16 +27,18 @@ def init():
 
 
 def project(body):
-    doc = body["data"]
-    fields = [k + "=" + str(v) for k, v in doc.get("attributes", {}).items()]
+    product = body["data"]
+    facets = [f"{key}={value}" for key, value in product.get("attributes", {}).items()]
+    # 商品の版を OpenSearch に渡し、重複や逆順のイベントで索引が戻るのを防ぐ。
     response = requests.put(
-        index + "/_doc/" + doc["id"],
-        json={**doc, "facets": fields},
-        params={"version_type": "external", "version": doc["version"]},
+        index + "/_doc/" + product["id"],
+        json={**product, "facets": facets},
+        params={"version_type": "external", "version": product["version"]},
         timeout=5,
     )
-    if response.status_code != 409:
-        response.raise_for_status()
+    if response.status_code == 409:
+        return
+    response.raise_for_status()
 
 
 def query(params):

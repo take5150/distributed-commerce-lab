@@ -11,26 +11,30 @@ def charge(data):
     scenario = data["scenario"]
     if scenario not in ("success", "failure", "timeout"):
         raise ValidationError()
+    result = {"success": "PAID", "failure": "FAILED", "timeout": "TIMEOUT"}[scenario]
+    # 注文IDを決済IDに使い、再試行では保存済みの結果を返す。
     row, created = Payment.objects.select_for_update().get_or_create(
         pk=data["id"],
         defaults={
             "amount": data["total"],
             "scenario": scenario,
-            "state": {"success": "PAID", "failure": "FAILED", "timeout": "TIMEOUT"}[scenario],
+            "state": result,
         },
     )
     if created:
-        emit("PaymentSucceeded" if row.state == "PAID" else "PaymentFailed", data)
+        event_name = "PaymentSucceeded" if row.state == "PAID" else "PaymentFailed"
+        emit(event_name, data)
     return row.state, created
 
 
 @transaction.atomic
 def void(pk):
     row = Payment.objects.select_for_update().filter(pk=pk).first()
-    if row and row.state != "VOID":
-        row.state = "VOID"
-        row.save()
-        emit("PaymentCancelled", {"id": pk})
+    if not row or row.state == "VOID":
+        return "VOID"
+    row.state = "VOID"
+    row.save()
+    emit("PaymentCancelled", {"id": pk})
     return "VOID"
 
 
@@ -39,6 +43,7 @@ def process(r):
     if r.method == "DELETE":
         return {"state": void(r.data["id"])}
     state, created = charge(r.data)
+    # 決済結果を保存した後で初回応答を遅らせ、Order の再試行を再現する。
     if state == "TIMEOUT" and created:
         time.sleep(4)
     return {"state": state}

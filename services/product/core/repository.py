@@ -45,6 +45,7 @@ def save(data, pk=None):
         categories.update_one(
             {"name": data["category"]}, {"$setOnInsert": {"id": new_id()}}, upsert=True
         )
+    # 検索へ送る未発行の印と版を商品本体と一緒に更新する。
     return items.find_one_and_update(
         {"id": pk or new_id()},
         {"$set": {**data, "pending": True, "trace": carrier()}, "$inc": {"version": 1}},
